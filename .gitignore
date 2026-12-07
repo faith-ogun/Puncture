@@ -1,0 +1,37 @@
+# private: never in the public repository
+vault/
+CLAUDE.md
+CLAUDE.local.md
+AGENTS.md
+faith.md
+MEMORY.md
+
+# keys and secrets
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+credentials*.json
+service-account*.json
+
+# QNX: no SDK files, binaries or system images in the repository (licence 4.6(g), 14.3)
+qnx800/
+.qnx/
+*.ifs
+*.img
+*.qcow2
+*.qcow
+*.iso
+qnxlicense*
+*.lic
+
+# system, environments and build output
+.DS_Store
+__pycache__/
+.venv/
+node_modules/
+build/
+out/
+*.o
+.claude/settings.local.json
