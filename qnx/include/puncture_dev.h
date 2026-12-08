@@ -1,0 +1,84 @@
+/*
+ * puncture_dev.h - shared definitions for /dev/force and /dev/needle.
+ *
+ * The link to the rig (the Arduino, through the bridge on the Mac) is two
+ * TCP connections that the QNX side opens out to the bridge. Inside QEMU's
+ * user-mode network the Mac is 10.0.2.2.
+ *
+ *   rig -> QNX  (port 5601, read by rm_force), one line per sample:
+ *       F <seq> <rig_ms> <force_raw> <piezo_raw>\n
+ *         seq        sample counter on the rig (uint32, wraps)
+ *         rig_ms     the rig's own clock, milliseconds (uint32, wraps)
+ *         force_raw  force gauge reading, rig units (10-bit ADC on the Uno)
+ *         piezo_raw  piezo reading, rig units
+ *       Other lines are ignored, so the rig may send comments ("# ...").
+ *
+ *   QNX -> rig  (port 5602, written by rm_needle), one line per command:
+ *       N <seq> <CMD> <arg>\n
+ *         CMD is SPEED (arg 0..100, percent of the servo's top speed),
+ *         STOP (arg 0), RESUME (arg 0) or HB (heartbeat, arg 0).
+ *       The rig halts the servo on its own if no line arrives for 150 ms.
+ *
+ * Writers of /dev/needle send text lines: "SPEED <n>", "STOP", "RESUME", "HB".
+ */
+#ifndef PUNCTURE_DEV_H
+#define PUNCTURE_DEV_H
+
+#include <stdint.h>
+#include <devctl.h>
+
+#define PUNCTURE_BRIDGE_HOST     "10.0.2.2"
+#define PUNCTURE_FORCE_PORT      5601
+#define PUNCTURE_NEEDLE_PORT     5602
+
+/* rm_needle stops forwarding heartbeats when its writer has been silent this long. */
+#define PUNCTURE_WRITER_SILENT_MS 100
+/* Heartbeat period from rm_needle to the rig while the writer is alive. */
+#define PUNCTURE_HEARTBEAT_MS     50
+/* The rig's own cut-out (implemented on the Arduino, and in bridge/fake_rig.py). */
+#define PUNCTURE_RIG_CUTOUT_MS    150
+
+/* One force sample, as stored by rm_force. */
+typedef struct {
+    uint32_t seq;        /* rig sample counter */
+    uint32_t rig_ms;     /* rig clock, ms */
+    int32_t  force_raw;  /* force gauge, rig units */
+    int32_t  piezo_raw;  /* piezo, rig units */
+    uint64_t rx_ns;      /* CLOCK_MONOTONIC on QNX when the line arrived */
+} puncture_sample_t;
+
+/* devctl(DCMD_FORCE_LATEST): the newest sample and its age. */
+typedef struct {
+    puncture_sample_t sample;
+    uint64_t          age_ns;    /* now - sample.rx_ns */
+    uint64_t          total;     /* samples received since rm_force started */
+    uint32_t          valid;     /* 0 until the first sample arrives */
+    uint32_t          connected; /* 1 while the link to the bridge is up */
+} force_latest_t;
+
+/* devctl(DCMD_FORCE_STATUS): counters for the link. */
+typedef struct {
+    uint64_t total;        /* samples stored */
+    uint64_t bad_lines;    /* lines that did not parse */
+    uint64_t seq_gaps;     /* samples missing according to seq */
+    uint32_t connected;
+    uint32_t reconnects;
+} force_status_t;
+
+/* devctl(DCMD_NEEDLE_STATUS). */
+typedef struct {
+    uint32_t connected;      /* 1 while the link to the bridge is up */
+    uint32_t latched;        /* 1 after STOP until RESUME */
+    int32_t  speed;          /* last speed sent, 0..100 */
+    uint32_t has_writer;     /* 1 while a writer holds /dev/needle open */
+    uint64_t commands_sent;  /* lines sent to the rig, heartbeats included */
+    uint64_t writer_age_ns;  /* time since the writer's last command */
+    uint32_t heartbeating;   /* 1 while heartbeats are being forwarded */
+    uint32_t reconnects;
+} needle_status_t;
+
+#define DCMD_FORCE_LATEST  __DIOF(_DCMD_MISC, 0x50, force_latest_t)
+#define DCMD_FORCE_STATUS  __DIOF(_DCMD_MISC, 0x51, force_status_t)
+#define DCMD_NEEDLE_STATUS __DIOF(_DCMD_MISC, 0x60, needle_status_t)
+
+#endif /* PUNCTURE_DEV_H */
