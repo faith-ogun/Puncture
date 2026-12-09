@@ -8,7 +8,7 @@ CFLAGS  := $(TARGET) -std=gnu11 -O2 -g -Wall -Wextra -Werror=implicit-function-d
 LDFLAGS := $(TARGET)
 OUT     := build
 
-PROGRAMS := $(OUT)/rm_force $(OUT)/rm_needle $(OUT)/guard $(OUT)/guardctl $(OUT)/planner $(OUT)/rm_smoke
+PROGRAMS := $(OUT)/rm_force $(OUT)/rm_needle $(OUT)/guard $(OUT)/guardctl $(OUT)/planner $(OUT)/rm_smoke $(OUT)/secpol_probe
 
 all: $(PROGRAMS)
 
@@ -35,6 +35,9 @@ $(OUT)/planner: planner/planner.c planner/pmodel.c planner/pmodel.h $(OUT)/link.
 
 $(OUT)/rm_smoke: tests/rm_smoke.c include/puncture_dev.h | $(OUT)
 	$(CC) $(CFLAGS) -o $@ tests/rm_smoke.c $(LDFLAGS)
+
+$(OUT)/secpol_probe: tests/secpol_probe.c | $(OUT)
+	$(CC) $(CFLAGS) -o $@ tests/secpol_probe.c $(LDFLAGS)
 
 # The detector's and the planner model's tests run on the Mac (or any host)
 # with its own compiler:

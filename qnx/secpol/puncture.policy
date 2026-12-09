@@ -1,0 +1,73 @@
+# Puncture's security policy rules (QNX secpol policy language).
+#
+# QNX's secpolgenerate recorded what each Puncture program did on the develop-mode
+# image (scripts/qnx-image.sh develop, then every Puncture flow and the fault tests).
+# These are its rules for Puncture's four types, reviewed by hand.
+# scripts/qnx-policy.sh joins this file to the rest of the generated policy (the
+# system's own services, and the type declarations) and compiles it, and
+# scripts/qnx-image.sh secure builds an image that enforces it.
+#
+# In secure mode anything not allowed here is refused. The rule that matters most:
+# a process can only open a device if its type may connect to the channel of the
+# program that serves it (channel_connect). The AI planner may connect to /dev/force
+# (rm_force) and to the guard, and not to /dev/needle (rm_needle). Of Puncture's
+# programs only the guard may connect to /dev/needle, and rm_needle accepts one
+# writer. The operator's SSH login (user_root_t, in the generated rules) may also
+# open it, to read the needle's status; while the guard runs, a second writer is
+# refused as busy.
+
+# rm_force: serves /dev/force, talks to the rig over TCP.
+allow_attach puncture_force_t {
+    /dev/force
+};
+allow puncture_force_t self:ability {
+    pathspace
+    prot_exec
+    map_fixed
+    public_channel
+    channel_connect:devb_t,io_sock_t
+    network/jailroot
+};
+
+# rm_needle: serves /dev/needle, talks to the rig over TCP.
+allow_attach puncture_needle_t {
+    /dev/needle
+};
+allow puncture_needle_t self:ability {
+    pathspace
+    prot_exec
+    map_fixed
+    public_channel
+    channel_connect:devb_t,io_sock_t
+    network/jailroot
+};
+
+# The guard: reads /dev/force, is the one writer to /dev/needle, serves the planner
+# and the operator on the name puncture_guard, and locks its memory.
+allow_attach puncture_guard_t {
+    /dev/name/local/puncture_guard
+};
+allow puncture_guard_t self:ability {
+    mem_lock
+    prot_exec
+    map_fixed
+    public_channel
+    channel_connect:devb_t,puncture_force_t,puncture_needle_t
+};
+
+# The AI planner: reads its model file (devb_t, the disk) and /dev/force, and
+# sends proposals to the guard. No channel_connect to puncture_needle_t: it cannot
+# open /dev/needle. It attaches nothing and serves nothing.
+allow puncture_planner_t self:ability {
+    prot_exec
+    map_fixed
+    channel_connect:devb_t,puncture_force_t,puncture_guard_t
+};
+
+# The operator's SSH login (user_root_t) may drop a command to the planner's type,
+# so the policy test can check what the planner's type is refused
+# (on -T puncture_planner_t secpol_probe). Dropping to a type with fewer rights
+# gains nothing. scripts/qnx-policy.sh writes this into user_root_t's generated block.
+allow user_root_t self:ability {
+    settypeid:puncture_planner_t
+};

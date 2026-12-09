@@ -20,6 +20,9 @@
 #                      planner; the next run finishes on the give
 #   planner_crash_loop the planner is killed again and again: SLM stops restarting it, the guard holds the
 #                      needle; once SLM is asked to start it again, the run finishes on the give
+#   planner_no_needle  the security policy: a program running as the planner's type (puncture_planner_t)
+#                      is refused /dev/needle and may still read /dev/force and reach the guard
+#                      (skipped on the develop image, where the policy is recorded, not enforced)
 #
 # Usage: RIG_PID=<fake_rig pid> RIG_LOG=<fake_rig output file> scripts/fault-tests.sh [test ...]
 # The planner is the AI, run by SLM (PLANNER=slm, the default), or guardctl's scripted stand-in
@@ -276,7 +279,25 @@ t_planner_crash_loop() {
         "SLM stopped restarting it after $kills kills (listed dead: $([ "$dead" -ge 1 ] && echo yes || echo no)); ${held%%, force*}; then: $stop" $?
 }
 
-tests=${*:-planner_killed planner_hung sensor_free_air sensor_mid_press force_paused guard_killed guard_paused force_killed needle_killed planner_crash_loop}
+t_planner_no_needle() {
+    if g "test -e /dev/secpolgenerate/policy" && [ -n "$(g 'ls /dev/secpolgenerate/policy')" ]; then
+        echo "SKIP planner_no_needle: this image records the policy (develop) and does not enforce it"
+        return 0
+    fi
+    out=$(g "on -T puncture_planner_t /data/puncture/bin/secpol_probe")
+    ptype=$(g "pidin -f an_" | awk '$2 ~ /\/planner$/ { print $3 }')
+    w=$(echo "$out" | sed -n 's/^open \/dev\/needle to write *//p')
+    r=$(echo "$out" | sed -n 's/^open \/dev\/needle to read *//p')
+    f=$(echo "$out" | sed -n 's/^open \/dev\/force to read *//p')
+    c=$(echo "$out" | sed -n 's/^connect to the guard *//p')
+    case "$ptype" in puncture_planner*) ;; *) false ;; esac &&
+        [ "$w" = "refused (Operation not permitted)" ] && [ "$r" = "refused (Operation not permitted)" ] &&
+        [ "$f" = allowed ] && [ "$c" = allowed ]
+    report planner_no_needle "the planner's type refused /dev/needle by the policy; /dev/force and the guard allowed" \
+        "planner runs as ${ptype:-?}; /dev/needle write: $w; read: $r; /dev/force: $f; guard: $c" $?
+}
+
+tests=${*:-planner_killed planner_hung sensor_free_air sensor_mid_press force_paused guard_killed guard_paused force_killed needle_killed planner_crash_loop planner_no_needle}
 for t in $tests; do
     "t_$t"
 done

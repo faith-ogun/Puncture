@@ -26,7 +26,7 @@ case "${1:-}" in
 push)
     guest "mkdir -p $dir/bin $dir/log $dir/model $dir/trace"
     for f in "$here"/qnx/build/rm_force "$here"/qnx/build/rm_needle "$here"/qnx/build/guard "$here"/qnx/build/guardctl \
-             "$here"/qnx/build/planner "$here"/qnx/build/rm_smoke; do
+             "$here"/qnx/build/planner "$here"/qnx/build/rm_smoke "$here"/qnx/build/secpol_probe; do
         name=$(basename "$f")
         # The running copy may be busy, so write beside it and rename over it.
         guest "cat > $dir/bin/$name.new && chmod 755 $dir/bin/$name.new && mv -f $dir/bin/$name.new $dir/bin/$name" < "$f"
