@@ -3,11 +3,15 @@
 #
 #   scripts/qnx-deploy.sh push     copy qnx/build/* to /data/puncture/bin, and ai/models/planner.model
 #                                  to /data/puncture/model, on the guest
-#   scripts/qnx-deploy.sh start    start rm_force, rm_needle and the guard (logs in /data/puncture/log)
-#   scripts/qnx-deploy.sh stop     stop them
-#   scripts/qnx-deploy.sh status   show the processes, the two devices and the guard's state
+#   scripts/qnx-deploy.sh start    ask SLM to start Puncture's programs: rm_force, rm_needle, the guard
+#                                  and the AI planner, in that order (logs in /data/puncture/log)
+#   scripts/qnx-deploy.sh stop     ask SLM to stop them (a stop asked for is not restarted)
+#   scripts/qnx-deploy.sh restart  stop and start them, for example after a push
+#   scripts/qnx-deploy.sh planner off|on   stop or start only the AI planner (to run guardctl's
+#                                  scripted planner instead)
+#   scripts/qnx-deploy.sh status   show what SLM runs, the two devices and the guard's state
 #   scripts/qnx-deploy.sh run CMD  run a command on the guest, with /data/puncture/bin on PATH
-#   scripts/qnx-deploy.sh logs     print the resource managers' logs
+#   scripts/qnx-deploy.sh logs     print the four programs' logs
 #   scripts/qnx-deploy.sh traces-clear       delete the guard's run traces on the guest
 #   scripts/qnx-deploy.sh traces-pull DIR    copy the guard's run traces into DIR on the Mac
 #
@@ -44,30 +48,39 @@ traces-pull)
     echo "$(ls "$dest" | wc -l | tr -d ' ') trace files in $dest"
     ;;
 start)
-    # Each program is started detached, with every descriptor redirected, so the
-    # SSH session can close while they keep running.
-    guest "cd $dir || exit 1; \
-        for p in rm_force rm_needle guard; do \
-            if pidin -P \$p 2>/dev/null | grep -q \$p; then echo \"\$p already running\"; continue; fi; \
-            nohup bin/\$p -v > log/\$p.log 2>&1 < /dev/null & \
-        done; \
-        sleep 1; ls -l /dev/force /dev/needle /dev/name/local/puncture_guard" < /dev/null
+    # SLM (System Launch and Monitor) owns the programs: see qnx/slm/puncture-slm.xml,
+    # built into the boot image by scripts/qnx-image.sh. It starts them in order and
+    # restarts any that die.
+    guest "slmctl 'start puncture' >/dev/null; \
+        for i in 1 2 3 4 5 6 7 8 9 10; do [ -e /dev/name/local/puncture_guard ] && break; sleep 0.5; done; \
+        slmctl 'active -v' | grep puncture; ls /dev/force /dev/needle /dev/name/local/puncture_guard" < /dev/null
     ;;
 stop)
-    guest "slay -f planner guardctl 2>/dev/null; slay -f guard 2>/dev/null; slay -f rm_force rm_needle 2>/dev/null; sleep 0.3; ls /dev/force /dev/needle 2>&1 || true"
+    guest "slay -f guardctl 2>/dev/null; slmctl 'stop puncture' >/dev/null; sleep 0.5; ls /dev/force /dev/needle 2>&1 || true"
+    ;;
+restart)
+    "$0" stop >/dev/null
+    "$0" start
+    ;;
+planner)
+    case "${2:-}" in
+    off) guest "slmctl 'stop puncture-planner' >/dev/null; sleep 0.3; slmctl 'active' | grep -c puncture-planner || true" ;;
+    on) guest "slay -f guardctl 2>/dev/null; slmctl 'start puncture-planner' >/dev/null; sleep 0.5; slmctl 'active -v' | grep puncture-planner" ;;
+    *) echo "planner off|on" >&2; exit 2 ;;
+    esac
     ;;
 status)
-    guest "pidin -p rm_force -p rm_needle -p guard -f aenp 2>/dev/null; cat /dev/needle; ls -l /dev/force /dev/needle; $dir/bin/guardctl status"
+    guest "slmctl 'active -v' | grep puncture; slmctl dead | grep puncture; cat /dev/needle; ls -l /dev/force /dev/needle; $dir/bin/guardctl status"
     ;;
 run)
     shift
     guest "PATH=$dir/bin:\$PATH; $*"
     ;;
 logs)
-    guest "tail -n 40 $dir/log/rm_force.log $dir/log/rm_needle.log $dir/log/guard.log"
+    guest "tail -n 40 $dir/log/rm_force.log $dir/log/rm_needle.log $dir/log/guard.log $dir/log/planner.log"
     ;;
 *)
-    sed -n '2,13p' "$0"
+    sed -n '2,18p' "$0"
     exit 2
     ;;
 esac

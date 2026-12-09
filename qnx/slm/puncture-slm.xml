@@ -1,0 +1,65 @@
+  <!-- Puncture: SLM (System Launch and Monitor) starts the needle's four programs
+       at boot, in dependency order, and restarts any that die.
+
+       Order: rm_force and rm_needle, then the guard once both devices exist, then the
+       AI planner once the guard's channel exists.
+
+       A dependency is stateful unless marked stateless: if a program restarts, SLM
+       stops and restarts everything that depends on it. A restarted guard reopens
+       both devices and starts IDLE, so no restart ever moves the needle; the operator
+       arms the next run.
+
+       SLM restarts a program at most twice a minute (slm's -R default). A planner that
+       keeps crashing is left stopped, and the guard holds the needle.
+
+       Each program has its own security type, so the security policy can give each
+       only what it needs (the planner gets no access to /dev/needle).
+
+       The programs and the model live on the data partition, under /data/puncture,
+       put there by scripts/qnx-deploy.sh push. This file is copied into the image
+       builder's local/snippets/slm.custom by scripts/qnx-image.sh. -->
+
+  <SLM:component name="puncture-force">
+    <SLM:depend state="stateless">root-fs</SLM:depend>
+    <SLM:depend>network-init</SLM:depend>
+    <SLM:command>/data/puncture/bin/rm_force</SLM:command>
+    <SLM:args>-v</SLM:args>
+    <SLM:stdout iomode="a">/data/puncture/log/rm_force.log</SLM:stdout>
+    <SLM:stderr iomode="a">/data/puncture/log/rm_force.log</SLM:stderr>
+    <SLM:waitfor wait="pathname">/dev/force</SLM:waitfor>
+    <SLM:type>puncture_force_t</SLM:type>
+  </SLM:component>
+
+  <SLM:component name="puncture-needle">
+    <SLM:depend state="stateless">root-fs</SLM:depend>
+    <SLM:depend>network-init</SLM:depend>
+    <SLM:command>/data/puncture/bin/rm_needle</SLM:command>
+    <SLM:args>-v</SLM:args>
+    <SLM:stdout iomode="a">/data/puncture/log/rm_needle.log</SLM:stdout>
+    <SLM:stderr iomode="a">/data/puncture/log/rm_needle.log</SLM:stderr>
+    <SLM:waitfor wait="pathname">/dev/needle</SLM:waitfor>
+    <SLM:type>puncture_needle_t</SLM:type>
+  </SLM:component>
+
+  <SLM:component name="puncture-guard">
+    <SLM:depend>puncture-force</SLM:depend>
+    <SLM:depend>puncture-needle</SLM:depend>
+    <SLM:command>/data/puncture/bin/guard</SLM:command>
+    <SLM:args>-v</SLM:args>
+    <SLM:stdout iomode="a">/data/puncture/log/guard.log</SLM:stdout>
+    <SLM:stderr iomode="a">/data/puncture/log/guard.log</SLM:stderr>
+    <SLM:waitfor wait="pathname">/dev/name/local/puncture_guard</SLM:waitfor>
+    <SLM:type>puncture_guard_t</SLM:type>
+  </SLM:component>
+
+  <SLM:component name="puncture-planner">
+    <SLM:depend>puncture-guard</SLM:depend>
+    <SLM:command>/data/puncture/bin/planner</SLM:command>
+    <SLM:stdout iomode="a">/data/puncture/log/planner.log</SLM:stdout>
+    <SLM:stderr iomode="a">/data/puncture/log/planner.log</SLM:stderr>
+    <SLM:type>puncture_planner_t</SLM:type>
+  </SLM:component>
+
+  <SLM:module name="puncture">
+    <SLM:member>puncture-*</SLM:member>
+  </SLM:module>

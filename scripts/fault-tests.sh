@@ -2,21 +2,30 @@
 # Fault tests for the guard, against bridge/fake_rig.py.
 #
 # Each test starts a run, breaks something partway through, and checks what
-# the guard (and, for the last two, rm_needle and the rig's cut-out) did.
+# the guard, rm_needle, the rig's cut-out and SLM did.
 #
-#   planner_killed     the planner dies mid-approach: HOLD, then a new planner: the run finishes on the give
-#   planner_hung       the planner stays alive but goes silent: HOLD, then the same
+#   planner_killed     the planner dies mid-approach: SLM starts a new one, and the run finishes on the give
+#   planner_hung       the planner stays alive but goes silent: the guard holds (SLM sees nothing wrong);
+#                      when the planner wakes, the run finishes on the give
 #   sensor_free_air    the force sensor unplugged before contact: HOLD, plugged back: finishes on the give
 #   sensor_mid_press   the force sensor unplugged while pressing: STOP, labelled a sensor fault
 #   force_paused       the force samples stop arriving: HOLD, then they resume: finishes on the give
-#   guard_killed       the guard dies mid-approach: rm_needle stops the needle at once
+#   guard_killed       the guard dies mid-approach: rm_needle stops the needle at once; SLM restarts the
+#                      guard and the planner; the guard comes back IDLE and the next run finishes on the give
 #   guard_paused       the guard is frozen (SIGSTOP): the rig's cut-out halts the needle; on waking the guard
 #                      reads the rig's state and records that the rig halted it
+#   force_killed       rm_force dies mid-approach: the needle stops; SLM restarts rm_force, the guard and
+#                      the planner; the next run finishes on the give
+#   needle_killed      rm_needle dies mid-approach: the rig halts; SLM restarts rm_needle, the guard and the
+#                      planner; the next run finishes on the give
+#   planner_crash_loop the planner is killed again and again: SLM stops restarting it, the guard holds the
+#                      needle; once SLM is asked to start it again, the run finishes on the give
 #
 # Usage: RIG_PID=<fake_rig pid> RIG_LOG=<fake_rig output file> scripts/fault-tests.sh [test ...]
-# The planner is guardctl's scripted stand-in unless PLANNER=planner (the AI).
-# With no test names, all run in the order above. The guard, rm_force and
-# rm_needle must be running on the guest (scripts/qnx-deploy.sh start).
+# The planner is the AI, run by SLM (PLANNER=slm, the default), or guardctl's scripted stand-in
+# (PLANNER=guardctl: SLM's planner is stopped for the tests and started again after).
+# With no test names, all run in the order above (planner_crash_loop only with the AI).
+# Puncture must be running under SLM on the guest (scripts/qnx-deploy.sh start).
 set -u
 here=$(cd "$(dirname "$0")/.." && pwd)
 deploy="$here/scripts/qnx-deploy.sh"
@@ -28,12 +37,33 @@ status() { g guardctl status; }
 first() { status | head -1; }
 last_stop() { status | sed -n 's/^last stop: //p' | cut -d' ' -f1-3; }
 state_of() { echo "$1" | sed -n 's/^state \([A-Z]*\).*/\1/p'; }
-PLANNER=${PLANNER:-guardctl}
+pid_of() { g "slmctl 'active -v'" | awk -v c="$1" '$1 == c { print $NF }'; }
+PLANNER=${PLANNER:-slm}
 case "$PLANNER" in
-planner) PLANNER_CMD="planner" ;;
-*) PLANNER=guardctl; PLANNER_CMD="guardctl plan" ;;
+guardctl)
+    g "slmctl 'stop puncture-planner'" >/dev/null
+    # the scripted stand-in, started afresh for each test
+    planner() { g "slay -f guardctl >/dev/null 2>&1; nohup guardctl plan $* > /data/puncture/log/plan.log 2>&1 < /dev/null &"; }
+    ;;
+*)
+    PLANNER=slm
+    # the AI planner belongs to SLM; if SLM has given up on it, say so and ask SLM to start it
+    planner() {
+        if [ -z "$(pid_of puncture-planner)" ]; then
+            echo "  (the planner was not running; asked SLM to start it)"
+            g "slmctl 'start puncture-planner'" >/dev/null; sleep 1
+        fi
+    }
+    ;;
 esac
-planner() { g "slay -f $PLANNER >/dev/null 2>&1; nohup $PLANNER_CMD $* > /data/puncture/log/plan.log 2>&1 < /dev/null &"; }
+# wait until SLM has brought the guard back and it is IDLE
+wait_back() {
+    for _ in $(seq 1 40); do
+        [ "$(state_of "$(first)")" = IDLE ] && return 0
+        sleep 0.5
+    done
+    return 1
+}
 begin_run() { g "guardctl home >/dev/null 2>&1; sleep 0.5; guardctl arm | head -1"; }
 mark() { wc -l < "$RIG_LOG"; }
 rig_since() { tail -n +"$(($1 + 1))" "$RIG_LOG"; }
@@ -58,9 +88,22 @@ report() {   # name, expected, got, ok(0/1)
 
 t_planner_killed() {
     planner
+    if [ "$PLANNER" = slm ]; then
+        p1=$(pid_of puncture-planner)
+        begin_run >/dev/null
+        sleep 0.4
+        g "slay -f planner"
+        wait_stopped
+        stop=$(last_stop)
+        p2=$(pid_of puncture-planner)
+        [ -n "$p2" ] && [ "$p2" != "$p1" ] && [ "$stop" = "the skin gave" ]
+        report planner_killed "SLM starts a new planner, then a stop on the give" \
+            "planner pid $p1, then ${p2:-none}; then: $stop" $?
+        return
+    fi
     begin_run >/dev/null
     sleep 0.4
-    g "slay -f $PLANNER"
+    g "slay -f guardctl"
     sleep 0.4
     held=$(first)
     planner
@@ -72,6 +115,24 @@ t_planner_killed() {
 }
 
 t_planner_hung() {
+    if [ "$PLANNER" = slm ]; then
+        planner
+        p1=$(pid_of puncture-planner)
+        begin_run >/dev/null
+        sleep 0.4
+        g "slay -s SIGSTOP -f planner"
+        sleep 0.8
+        held=$(first)
+        g "slay -s SIGCONT -f planner"
+        wait_stopped
+        stop=$(last_stop)
+        p2=$(pid_of puncture-planner)
+        case "$held" in *"HOLD (hold bits 0x4)"*) h=0 ;; *) h=1 ;; esac
+        [ "$h" = 0 ] && [ "$stop" = "the skin gave" ] && [ "$p2" = "$p1" ]
+        report planner_hung "HOLD 0x4, the same planner wakes, then a stop on the give" \
+            "${held%%, run*}; planner pid $p1, then ${p2:-none}; then: $stop" $?
+        return
+    fi
     planner -q 1500
     begin_run >/dev/null
     sleep 1.4
@@ -136,13 +197,20 @@ t_guard_killed() {
     begin_run >/dev/null
     sleep 0.4
     m=$(mark)
+    p1=$(pid_of puncture-guard)
     g "slay -f guard"
     sleep 0.6
     halt=$(rig_since "$m" | grep -m1 "HALT\|halt (" | sed 's/.*mm  //')
-    "$deploy" start >/dev/null 2>&1
-    sleep 1.5
+    wait_back; back=$?
+    p2=$(pid_of puncture-guard)
+    planner
+    begin_run >/dev/null
+    wait_stopped
+    stop=$(last_stop)
     case "$halt" in "HALT (STOP from QNX)"*) ok=0 ;; *) ok=1 ;; esac
-    report guard_killed "the rig halted by a STOP from rm_needle" "rig: ${halt:-no halt}" $ok
+    [ "$ok" = 0 ] && [ "$back" = 0 ] && [ -n "$p2" ] && [ "$p2" != "$p1" ] && [ "$stop" = "the skin gave" ]
+    report guard_killed "a STOP from rm_needle; SLM brings the guard back IDLE; the next run stops on the give" \
+        "rig: ${halt:-no halt}; guard pid $p1, then ${p2:-none}, back IDLE: $([ "$back" = 0 ] && echo yes || echo no); next run: $stop" $?
 }
 
 t_guard_paused() {
@@ -161,10 +229,58 @@ t_guard_paused() {
     report guard_paused "the rig's cut-out halted it, and the guard recorded that" "rig: ${halt:-no halt}; guard: $stop" $?
 }
 
-tests=${*:-planner_killed planner_hung sensor_free_air sensor_mid_press force_paused guard_killed guard_paused}
+# a device program dies mid-approach: the rig must halt, SLM must bring the chain back, and the next run must work
+t_device_killed() {   # test name, SLM component, process name
+    planner
+    begin_run >/dev/null
+    sleep 0.4
+    m=$(mark)
+    p1=$(pid_of "$2")
+    g "slay -f $3"
+    sleep 1.0
+    halt=$(rig_since "$m" | grep -m1 "HALT\|halt (" | sed 's/.*mm  //')
+    wait_back; back=$?
+    p2=$(pid_of "$2")
+    planner
+    begin_run >/dev/null
+    wait_stopped
+    stop=$(last_stop)
+    [ -n "$halt" ] && [ "$back" = 0 ] && [ -n "$p2" ] && [ "$p2" != "$p1" ] && [ "$stop" = "the skin gave" ]
+    report "$1" "the rig halts; SLM brings $3 and the guard back; the next run stops on the give" \
+        "rig: ${halt:-no halt}; $3 pid $p1, then ${p2:-none}, guard back IDLE: $([ "$back" = 0 ] && echo yes || echo no); next run: $stop" $?
+}
+t_force_killed() { t_device_killed force_killed puncture-force rm_force; }
+t_needle_killed() { t_device_killed needle_killed puncture-needle rm_needle; }
+
+t_planner_crash_loop() {
+    [ "$PLANNER" = slm ] || return 0
+    planner
+    kills=0
+    for _ in 1 2 3 4 5 6; do
+        p=$(pid_of puncture-planner)
+        [ -z "$p" ] && break
+        g "slay -f planner"
+        kills=$((kills + 1))
+        sleep 2
+    done
+    dead=$(g "slmctl dead" | grep -c puncture-planner)
+    begin_run >/dev/null
+    sleep 1.0
+    held=$(first)
+    g "slmctl 'start puncture-planner'" >/dev/null
+    wait_stopped
+    stop=$(last_stop)
+    case "$held" in *"HOLD (hold bits 0x4)"*"speed 0 "*) h=0 ;; *) h=1 ;; esac
+    [ "$dead" -ge 1 ] && [ "$h" = 0 ] && [ "$stop" = "the skin gave" ]
+    report planner_crash_loop "SLM gives up on the planner; the guard holds at speed 0; started again, a stop on the give" \
+        "SLM stopped restarting it after $kills kills (listed dead: $([ "$dead" -ge 1 ] && echo yes || echo no)); ${held%%, force*}; then: $stop" $?
+}
+
+tests=${*:-planner_killed planner_hung sensor_free_air sensor_mid_press force_paused guard_killed guard_paused force_killed needle_killed planner_crash_loop}
 for t in $tests; do
     "t_$t"
 done
-g "slay -f $PLANNER; guardctl stop >/dev/null; guardctl home >/dev/null"
+g "guardctl stop >/dev/null; guardctl home >/dev/null"
+[ "$PLANNER" = guardctl ] && g "slay -f guardctl; slmctl 'start puncture-planner'" >/dev/null
 echo "--- fault tests: $pass passed, $fail failed"
 [ "$fail" = 0 ]
