@@ -1,0 +1,813 @@
+/*
+ * guard - owns every stop.
+ *
+ * The tick thread wakes on a timer pulse every millisecond, at high FIFO
+ * priority (63 by default), and on each tick:
+ *
+ *   1. reads every new force sample from /dev/force (DCMD_FORCE_SINCE) and
+ *      feeds each one to the puncture detector;
+ *   2. checks for faults: force data stale or its link down, the planner
+ *      silent, the reading below the resting load, the needle's link down;
+ *   3. decides: STOP (the skin gave, the force limit, pressed too deep,
+ *      the run too long),
+ *      HOLD (any fault), or ADVANCE at the planner's proposed speed, capped;
+ *   4. tells /dev/needle: SPEED when it changes, STOP, or HB every 20 ms.
+ *
+ * Only the tick thread writes to /dev/needle. rm_needle lets one writer in at
+ * a time, so once the guard holds it nothing else can move the needle. If the
+ * guard dies, rm_needle stops and latches the needle; if it hangs, its
+ * heartbeats stop and the rig's own cut-out halts the servo.
+ *
+ * The channel thread serves the name "puncture_guard" (puncture_guard.h).
+ * The planner sends PROPOSE; the operator sends ARM, HOME and STOP. QNX runs
+ * a receiving thread at the sender's priority, so the AI's messages are
+ * handled at the AI's low priority. The channel thread decides nothing: it
+ * passes commands to the tick thread and waits for the answer.
+ *
+ * The logger thread, at low priority, prints the tick thread's events, so
+ * the tick thread never waits on output.
+ *
+ * Pressed too deep: the guard does not see the needle's position, but it
+ * knows the speeds it sent and for how long. From contact on it adds up
+ * speed x time (at -X mm/s for SPEED 100) and stops at -D mm without a give.
+ *
+ * The rig reports its own state in each sample. If it halts the needle by
+ * itself during a run (its cut-out, or its stop button), the guard records
+ * the stop and latches too, instead of carrying on as if it were advancing.
+ *
+ * If the guard itself is paused for longer than -G ms (default 120) during a
+ * run, it stops the run: by then the rig's 150 ms cut-out has probably acted,
+ * and the guard cannot know what happened while it was out.
+ *
+ * Usage: guard [-P prio] [-r period_us] [-S stale_ms] [-A planner_ms] [-G pause_ms]
+ *              [-L force_limit] [-c contact_cap] [-V max_speed] [-T run_ms]
+ *              [-X top_mm_s] [-D press_mm]
+ *              [-n smooth] [-d contact_delta] [-m min_rise] [-f drop_frac]
+ *              [-w window_ms] [-l low_margin] [-v]
+ */
+#include <errno.h>
+#include <fcntl.h>
+#include <inttypes.h>
+#include <pthread.h>
+#include <stdarg.h>
+#include <stdatomic.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include <sys/mman.h>
+#include <time.h>
+#include <unistd.h>
+
+#include <devctl.h>
+#include <sys/dispatch.h>
+#include <sys/iomsg.h>
+#include <sys/neutrino.h>
+
+#include "puncture_dev.h"
+#include "puncture_guard.h"
+#include "detector.h"
+#include "link.h"
+
+#define PULSE_TICK (_PULSE_CODE_MINAVAIL + 1)
+#define NS_PER_MS  1000000ULL
+
+/* ---------- options ---------- */
+
+static int      opt_prio = 63;
+static int      opt_period_us = 1000;
+static int      opt_stale_ms = 25;
+static int      opt_planner_ms = 50;
+static int      opt_pause_ms = 120;
+static int      opt_force_limit = 950;
+static int      opt_contact_cap = 40;
+static int      opt_max_speed = 100;
+static int      opt_run_ms = 20000;
+static float    opt_top_mm_s = 5.0f;     /* needle speed at SPEED 100 (the fake rig's; set for the real servo) */
+static float    opt_press_mm = 10.0f;    /* deepest press allowed without a give */
+static float    opt_low_margin = 40.0f;
+static int      opt_verbose = 0;
+static detector_params_t dparams;
+
+/* ---------- shared between threads ---------- */
+
+static struct {
+    _Atomic int32_t  proposal;
+    _Atomic uint64_t proposal_ns;    /* 0 = no proposal yet */
+    _Atomic uint64_t proposals;
+
+    _Atomic int      cmd;            /* command handed to the tick thread */
+    _Atomic uint32_t cmd_seq;        /* bumped by the channel thread */
+    _Atomic uint32_t done_seq;       /* set by the tick thread when done */
+    _Atomic int      cmd_result;
+
+    pthread_mutex_t  status_lock;
+    guard_status_t   status;         /* published by the tick thread */
+} sh = { .status_lock = PTHREAD_MUTEX_INITIALIZER };
+
+/* ---------- event log: written by the tick thread, printed by the logger ---------- */
+
+#define EV_N   256
+#define EV_LEN 160
+static char ev_text[EV_N][EV_LEN];
+static _Atomic uint32_t ev_head;
+static uint64_t t0_ns;
+static char last_event[96];
+
+static void event(const char *fmt, ...)
+{
+    uint32_t h = atomic_load_explicit(&ev_head, memory_order_relaxed);
+    char *dst = ev_text[h % EV_N];
+    int n = snprintf(dst, EV_LEN, "[%9.1f ms] ", (double)(link_now_ns() - t0_ns) / 1e6);
+    va_list ap;
+    va_start(ap, fmt);
+    vsnprintf(dst + n, (size_t)(EV_LEN - n), fmt, ap);
+    va_end(ap);
+    snprintf(last_event, sizeof(last_event), "%s", dst + n);
+    atomic_store_explicit(&ev_head, h + 1, memory_order_release);
+}
+
+static void *logger_thread(void *arg)
+{
+    (void)arg;
+    int rc = link_set_fifo(8);
+    if (rc != 0) {
+        fprintf(stderr, "guard: logger priority not set: %s\n", strerror(rc));
+    }
+    uint32_t tail = 0;
+    for (;;) {
+        struct timespec ts = { 0, 20 * 1000000L };
+        nanosleep(&ts, NULL);
+        uint32_t h = atomic_load_explicit(&ev_head, memory_order_acquire);
+        if (h - tail > EV_N) {
+            fprintf(stderr, "guard: %u log lines lost\n", h - tail - EV_N);
+            tail = h - EV_N;
+        }
+        while (tail != h) {
+            fprintf(stderr, "guard: %s\n", ev_text[tail % EV_N]);
+            tail++;
+        }
+        fflush(stderr);
+    }
+    return NULL;
+}
+
+/* ---------- the tick thread's own state ---------- */
+
+static int force_fd = -1, needle_fd = -1;
+
+static struct {
+    uint32_t state, hold, last_stop, run;
+    int      speed_sent;       /* last SPEED written; -1 forces a write */
+    int      want_speed;
+    uint64_t last_write_ns;
+    uint64_t run_start_ns;
+
+    /* force */
+    uint64_t next_index;
+    int      have_latest;
+    puncture_sample_t latest;
+    int      force_connected;
+    int      needle_connected;
+
+    /* resting load, measured while idle */
+    int      bl_ring[256];
+    int      bl_n, bl_i;
+    long     bl_sum;
+    float    baseline;
+
+    /* this run */
+    detector_t det;
+    int      give_pending, limit_pending, low_count;
+    int      rig_running_seen; /* the rig has reported itself unlatched in this run */
+    int      rig_halt_pending; /* ...and has since reported itself latched */
+    int      rig_halt_state;
+    double   press_mm;         /* estimated travel since contact */
+
+    /* last run */
+    float    give_from, give_to;
+    uint32_t give_after_contact_ms;
+
+    /* counters */
+    uint32_t stops[GUARD_STOP_KINDS];
+    uint32_t holds;
+    uint64_t ticks, late_ticks, samples, missed;
+    uint64_t last_tick_ns;
+    uint32_t max_gap_us, max_age_us;
+    uint64_t needle_errors;
+    uint64_t gap_ns;           /* gap before this tick */
+    uint32_t max_work_us;      /* longest time one tick's work took */
+} t = { .speed_sent = -1 };
+
+static const char *state_name(uint32_t s)
+{
+    switch (s) {
+    case GUARD_IDLE: return "IDLE";
+    case GUARD_ADVANCE: return "ADVANCE";
+    case GUARD_HOLD: return "HOLD";
+    case GUARD_STOPPED: return "STOPPED";
+    default: return "?";
+    }
+}
+
+static void hold_text(uint32_t bits, char *out, size_t len)
+{
+    out[0] = '\0';
+    static const struct { uint32_t bit; const char *text; } names[] = {
+        { GUARD_HOLD_FORCE_STALE, "force data stale" },
+        { GUARD_HOLD_FORCE_LINK, "force link down" },
+        { GUARD_HOLD_PLANNER, "no word from the planner" },
+        { GUARD_HOLD_SENSOR_LOW, "force below the resting load (sensor unplugged?)" },
+        { GUARD_HOLD_NEEDLE_LINK, "needle link down" },
+    };
+    for (size_t i = 0; i < sizeof(names) / sizeof(names[0]); i++) {
+        if (bits & names[i].bit) {
+            size_t used = strlen(out);
+            snprintf(out + used, len - used, "%s%s", used ? ", " : "", names[i].text);
+        }
+    }
+}
+
+static int needle_write(const char *line)
+{
+    size_t n = strlen(line);
+    ssize_t w = write(needle_fd, line, n);
+    t.last_write_ns = link_now_ns();
+    if (w == (ssize_t)n) {
+        return EOK;
+    }
+    t.needle_errors++;
+    return (w < 0) ? errno : EIO;
+}
+
+static void stop_run(uint32_t why, const char *text)
+{
+    int rc = needle_write("STOP\n");
+    t.speed_sent = 0;
+    t.want_speed = 0;
+    t.state = GUARD_STOPPED;
+    t.last_stop = why;
+    t.stops[why]++;
+    event("STOP (%s); force %d, peak %.0f, resting %.0f%s", text, (int)t.latest.force_raw, t.det.peak,
+          t.baseline, rc == EOK ? "" : "; /dev/needle refused the write, the rig's cut-out will halt it");
+}
+
+static void baseline_reset(void)
+{
+    t.bl_n = t.bl_i = 0;
+    t.bl_sum = 0;
+}
+
+static void handle_sample(const puncture_sample_t *s)
+{
+    t.latest = *s;
+    t.have_latest = 1;
+    t.samples++;
+
+    if (t.state == GUARD_IDLE) {
+        /* The resting load: the mean of the last 256 samples while nothing presses. */
+        if (t.bl_n == 256) {
+            t.bl_sum -= t.bl_ring[t.bl_i];
+        } else {
+            t.bl_n++;
+        }
+        t.bl_ring[t.bl_i] = s->force_raw;
+        t.bl_sum += s->force_raw;
+        t.bl_i = (t.bl_i + 1) % 256;
+        return;
+    }
+    if (t.state != GUARD_ADVANCE && t.state != GUARD_HOLD) {
+        return;
+    }
+    /* The rig's own state. Samples sent before it acted on RESUME still say
+     * latched, so a halt counts only after it has said it is running. */
+    if (s->rig_state >= 0) {
+        if (!(s->rig_state & RIG_ST_LATCHED)) {
+            t.rig_running_seen = 1;
+        } else if (t.rig_running_seen && !t.rig_halt_pending) {
+            t.rig_halt_pending = 1;
+            t.rig_halt_state = s->rig_state;
+        }
+    }
+    int ev = detector_feed(&t.det, s->rig_ms, s->force_raw, s->piezo_raw);
+    if (ev & DET_EV_CONTACT) {
+        event("contact: smoothed force %.0f, %.0f over the resting load", t.det.smoothed,
+              t.det.smoothed - t.baseline);
+    }
+    if (ev & DET_EV_CLICK) {
+        event("piezo click (%d)", (int)s->piezo_raw);
+    }
+    if (ev & DET_EV_GIVE) {
+        t.give_pending = 1;
+    }
+    if (s->force_raw >= opt_force_limit) {
+        t.limit_pending = 1;
+    }
+    if (t.baseline > opt_low_margin && (float)s->force_raw < t.baseline - opt_low_margin) {
+        t.low_count++;
+    } else {
+        t.low_count = 0;
+    }
+}
+
+static int do_command(int cmd, uint64_t now)
+{
+    switch (cmd) {
+    case GUARD_CMD_ARM: {
+        if (t.state != GUARD_IDLE) {
+            event("ARM refused: state %s (HOME first)", state_name(t.state));
+            return EBUSY;
+        }
+        if (!t.have_latest || !t.force_connected || now - t.latest.rx_ns > (uint64_t)opt_stale_ms * NS_PER_MS) {
+            event("ARM refused: no fresh force data");
+            return EAGAIN;
+        }
+        if (t.bl_n < 100) {
+            event("ARM refused: resting load not measured yet (%d samples)", t.bl_n);
+            return EAGAIN;
+        }
+        t.baseline = (float)t.bl_sum / (float)t.bl_n;
+        detector_reset(&t.det, &dparams, t.baseline);
+        int rc = needle_write("RESUME\n");
+        if (rc != EOK) {
+            event("ARM refused: /dev/needle: %s", strerror(rc));
+            return rc;
+        }
+        t.speed_sent = 0;
+        t.want_speed = 0;
+        t.give_pending = t.limit_pending = t.low_count = 0;
+        t.rig_running_seen = t.rig_halt_pending = 0;
+        t.press_mm = 0.0;
+        t.last_stop = GUARD_STOP_NONE;
+        t.run++;
+        t.run_start_ns = now;
+        t.state = GUARD_ADVANCE;
+        event("run %u armed: resting load %.0f", t.run, t.baseline);
+        return EOK;
+    }
+    case GUARD_CMD_HOME: {
+        if (t.state == GUARD_ADVANCE || t.state == GUARD_HOLD) {
+            event("HOME refused: a run is in progress (STOP first)");
+            return EBUSY;
+        }
+        int rc = needle_write("HOME\n");
+        if (rc != EOK) {
+            event("HOME refused: /dev/needle: %s", strerror(rc));
+            return rc;
+        }
+        t.state = GUARD_IDLE;
+        baseline_reset();   /* measure the resting load afresh with the needle up */
+        event("HOME: needle raised; idle");
+        return EOK;
+    }
+    case GUARD_CMD_STOP: {
+        if (t.state == GUARD_ADVANCE || t.state == GUARD_HOLD) {
+            stop_run(GUARD_STOP_OPERATOR, "operator");
+        } else {
+            needle_write("STOP\n");
+            event("STOP from the operator (needle already still)");
+        }
+        return EOK;
+    }
+    default:
+        return EINVAL;
+    }
+}
+
+static void publish(int must)
+{
+    /* Normally never wait on a lower-priority reader: if the lock is busy,
+     * publish next tick. After a command the caller is waiting for this
+     * status, so take the lock (the reader holds it only to copy). */
+    if (must) {
+        pthread_mutex_lock(&sh.status_lock);
+    } else if (pthread_mutex_trylock(&sh.status_lock) != EOK) {
+        return;
+    }
+    guard_status_t *st = &sh.status;
+    st->state = t.state;
+    st->hold = (t.state == GUARD_HOLD) ? t.hold : 0;
+    st->last_stop = t.last_stop;
+    st->run = t.run;
+    st->contact = (uint32_t)t.det.touching && (t.state != GUARD_IDLE);
+    st->speed = t.want_speed;
+    st->proposal = atomic_load(&sh.proposal);
+    st->force = t.have_latest ? t.latest.force_raw : -1;
+    st->smoothed = t.det.smoothed;
+    st->baseline = (t.state == GUARD_IDLE && t.bl_n) ? (float)t.bl_sum / (float)t.bl_n : t.baseline;
+    st->peak = t.det.peak;
+    st->give_from = t.give_from;
+    st->give_to = t.give_to;
+    st->give_after_contact_ms = t.give_after_contact_ms;
+    st->stops_give = t.stops[GUARD_STOP_GIVE];
+    st->stops_limit = t.stops[GUARD_STOP_LIMIT];
+    st->stops_sensor = t.stops[GUARD_STOP_SENSOR];
+    st->stops_operator = t.stops[GUARD_STOP_OPERATOR];
+    st->stops_timeout = t.stops[GUARD_STOP_TIMEOUT];
+    st->stops_paused = t.stops[GUARD_STOP_PAUSED];
+    st->stops_depth = t.stops[GUARD_STOP_DEPTH];
+    st->stops_rig = t.stops[GUARD_STOP_RIG];
+    st->press_mm = (float)t.press_mm;
+    st->holds = t.holds;
+    st->ticks = t.ticks;
+    st->late_ticks = t.late_ticks;
+    st->samples = t.samples;
+    st->missed_samples = t.missed;
+    st->proposals = atomic_load(&sh.proposals);
+    st->max_tick_gap_us = t.max_gap_us;
+    st->max_tick_work_us = t.max_work_us;
+    st->max_sample_age_us = t.max_age_us;
+    snprintf(st->last_event, sizeof(st->last_event), "%s", last_event);
+    pthread_mutex_unlock(&sh.status_lock);
+}
+
+static void tick(void)
+{
+    uint64_t now = link_now_ns();
+    uint64_t period_ns = (uint64_t)opt_period_us * 1000ULL;
+
+    t.ticks++;
+    if (t.last_tick_ns) {
+        uint64_t gap = now - t.last_tick_ns;
+        t.gap_ns = gap;
+        if (gap > period_ns + period_ns / 2) {
+            t.late_ticks++;
+        }
+        if (gap / 1000 > t.max_gap_us) {
+            t.max_gap_us = (uint32_t)(gap / 1000);
+        }
+    }
+    t.last_tick_ns = now;
+
+    /* 1. Every new force sample, in order. */
+    for (int i = 0; i < 16; i++) {
+        force_since_t since;
+        since.from = t.next_index;
+        int rc = devctl(force_fd, DCMD_FORCE_SINCE, &since, sizeof(since), NULL);
+        if (rc != EOK) {
+            t.force_connected = 0;
+            break;
+        }
+        t.force_connected = (int)since.connected;
+        if (since.first > t.next_index) {
+            t.missed += since.first - t.next_index;
+        }
+        for (uint32_t k = 0; k < since.count; k++) {
+            handle_sample(&since.samples[k]);
+        }
+        t.next_index = since.first + since.count;
+        if (since.count < FORCE_SINCE_MAX) {
+            break;
+        }
+    }
+    if ((t.ticks % 10) == 0) {
+        needle_status_t ns;
+        if (devctl(needle_fd, DCMD_NEEDLE_STATUS, &ns, sizeof(ns), NULL) == EOK) {
+            t.needle_connected = (int)ns.connected;
+        } else {
+            t.needle_connected = 0;
+        }
+    }
+
+    /* 2. Operator commands, handed over by the channel thread. The answer
+     *    is released at the end of the tick, after the status is published. */
+    uint32_t seq = atomic_load(&sh.cmd_seq);
+    int answered = 0;
+    if (seq != atomic_load(&sh.done_seq)) {
+        atomic_store(&sh.cmd_result, do_command(atomic_load(&sh.cmd), now));
+        answered = 1;
+    }
+
+    /* 3. Faults. Ages are taken now, after the fetch: rm_force and the
+     *    channel thread run on other CPUs and may stamp a sample or a
+     *    proposal after this tick began. */
+    uint64_t later = link_now_ns();
+    uint64_t age = !t.have_latest ? UINT64_MAX : later > t.latest.rx_ns ? later - t.latest.rx_ns : 0;
+    uint32_t hold = 0;
+    if (!t.force_connected) {
+        hold |= GUARD_HOLD_FORCE_LINK;
+    } else if (age > (uint64_t)opt_stale_ms * NS_PER_MS) {
+        hold |= GUARD_HOLD_FORCE_STALE;
+    }
+    if (t.low_count >= 3) {
+        hold |= GUARD_HOLD_SENSOR_LOW;
+    }
+    uint64_t pns = atomic_load(&sh.proposal_ns);
+    uint64_t quiet = (pns == 0) ? UINT64_MAX : later > pns ? later - pns : 0;
+    if (quiet > (uint64_t)opt_planner_ms * NS_PER_MS) {
+        hold |= GUARD_HOLD_PLANNER;
+    }
+    if (!t.needle_connected) {
+        hold |= GUARD_HOLD_NEEDLE_LINK;
+    }
+
+    /* 4. Decide. First, how far the needle has pressed since contact: the
+     *    speed in force since the last tick, times the time since it. */
+    if (t.state == GUARD_ADVANCE && t.det.touching && t.speed_sent > 0) {
+        t.press_mm += (double)t.speed_sent / 100.0 * opt_top_mm_s * (double)t.gap_ns / 1e9;
+    }
+    if (t.state == GUARD_ADVANCE || t.state == GUARD_HOLD) {
+        if (age != UINT64_MAX && age / 1000 > t.max_age_us && !(hold & (GUARD_HOLD_FORCE_STALE | GUARD_HOLD_FORCE_LINK))) {
+            t.max_age_us = (uint32_t)(age / 1000);
+        }
+        if (t.rig_halt_pending && !t.give_pending) {
+            char why[120];
+            snprintf(why, sizeof(why), "the rig halted the needle itself: %s%s",
+                     (t.rig_halt_state & RIG_ST_CUTOUT) ? "its cut-out (QNX silent 150 ms)"
+                     : (t.rig_halt_state & RIG_ST_BUTTON) ? "its stop button" : "latched",
+                     t.gap_ns > (uint64_t)opt_pause_ms * NS_PER_MS ? "; the guard had been paused" : "");
+            stop_run(GUARD_STOP_RIG, why);
+        } else if (t.give_pending) {
+            t.give_from = t.det.give_from;
+            t.give_to = t.det.give_to;
+            t.give_after_contact_ms = t.det.give_ms - t.det.contact_ms;
+            if (t.low_count > 0) {
+                stop_run(GUARD_STOP_SENSOR, "the force fell below the resting load: sensor fault?");
+            } else {
+                stop_run(GUARD_STOP_GIVE, "the skin gave");
+                event("give: force fell from %.0f to %.0f (%.0f%% of the rise), %u ms after contact",
+                      t.give_from, t.give_to, 100.0f * (t.give_from - t.give_to) / (t.give_from - t.baseline),
+                      t.give_after_contact_ms);
+            }
+        } else if (t.limit_pending) {
+            stop_run(GUARD_STOP_LIMIT, "force limit");
+        } else if (t.press_mm > opt_press_mm) {
+            char why[80];
+            snprintf(why, sizeof(why), "pressed about %.1f mm without a give", t.press_mm);
+            stop_run(GUARD_STOP_DEPTH, why);
+        } else if (t.gap_ns > (uint64_t)opt_pause_ms * NS_PER_MS) {
+            char why[80];
+            snprintf(why, sizeof(why), "the guard was paused for %.0f ms", (double)t.gap_ns / 1e6);
+            stop_run(GUARD_STOP_PAUSED, why);
+        } else if (now - t.run_start_ns > (uint64_t)opt_run_ms * NS_PER_MS) {
+            stop_run(GUARD_STOP_TIMEOUT, "run too long without a give");
+        } else if (hold) {
+            if (t.state != GUARD_HOLD || hold != t.hold) {
+                char why[160];
+                hold_text(hold, why, sizeof(why));
+                event("HOLD: %s [newest sample %.1f ms old, planner %.1f ms ago, tick gap %.1f ms]", why,
+                      age == UINT64_MAX ? -1.0 : (double)age / 1e6,
+                      quiet == UINT64_MAX ? -1.0 : (double)quiet / 1e6, (double)t.gap_ns / 1e6);
+                if (t.state != GUARD_HOLD) {
+                    t.holds++;
+                }
+            }
+            t.state = GUARD_HOLD;
+            t.hold = hold;
+            t.want_speed = 0;
+        } else {
+            if (t.state == GUARD_HOLD) {
+                event("fault cleared: advancing");
+            }
+            t.state = GUARD_ADVANCE;
+            t.hold = 0;
+            int cap = t.det.touching ? opt_contact_cap : opt_max_speed;
+            int v = atomic_load(&sh.proposal);
+            t.want_speed = v < 0 ? 0 : v > cap ? cap : v;
+        }
+    }
+
+    /* 5. Tell the needle. */
+    if ((t.state == GUARD_ADVANCE || t.state == GUARD_HOLD) && t.want_speed != t.speed_sent) {
+        char line[32];
+        snprintf(line, sizeof(line), "SPEED %d\n", t.want_speed);
+        if (needle_write(line) == EOK) {
+            t.speed_sent = t.want_speed;
+        }
+    } else if (now - t.last_write_ns >= 20 * NS_PER_MS) {
+        needle_write("HB\n");
+    }
+
+    uint64_t work = link_now_ns() - now;
+    if (work / 1000 > t.max_work_us) {
+        t.max_work_us = (uint32_t)(work / 1000);
+    }
+    publish(answered);
+    if (answered) {
+        atomic_store(&sh.done_seq, seq);
+    }
+}
+
+/* ---------- channel thread: the planner and the operator ---------- */
+
+static void status_copy(guard_status_t *out)
+{
+    pthread_mutex_lock(&sh.status_lock);
+    *out = sh.status;
+    pthread_mutex_unlock(&sh.status_lock);
+}
+
+static void *channel_thread(void *arg)
+{
+    name_attach_t *att = arg;
+    union {
+        uint16_t           type;
+        struct _pulse      pulse;
+        struct _io_connect connect;
+        guard_msg_t        m;
+    } msg;
+
+    for (;;) {
+        int rcvid = MsgReceive(att->chid, &msg, sizeof(msg), NULL);
+        if (rcvid == -1) {
+            continue;
+        }
+        if (rcvid == 0) {
+            if (msg.pulse.code == _PULSE_CODE_DISCONNECT) {
+                ConnectDetach(msg.pulse.scoid);   /* a client went away */
+            }
+            continue;
+        }
+        if (msg.type == _IO_CONNECT) {
+            MsgReply(rcvid, EOK, NULL, 0);        /* name_open() from a client */
+            continue;
+        }
+        if (msg.type != GUARD_MSG_TYPE) {
+            MsgError(rcvid, ENOSYS);
+            continue;
+        }
+
+        guard_status_t st;
+        int result = EOK;
+        switch (msg.m.cmd) {
+        case GUARD_CMD_PROPOSE: {
+            int v = msg.m.arg < 0 ? 0 : msg.m.arg > 100 ? 100 : msg.m.arg;
+            atomic_store(&sh.proposal, v);
+            atomic_store(&sh.proposal_ns, link_now_ns());
+            atomic_fetch_add(&sh.proposals, 1);
+            break;
+        }
+        case GUARD_CMD_STATUS:
+            break;
+        case GUARD_CMD_ARM:
+        case GUARD_CMD_HOME:
+        case GUARD_CMD_STOP: {
+            atomic_store(&sh.cmd, (int)msg.m.cmd);
+            uint32_t seq = atomic_fetch_add(&sh.cmd_seq, 1) + 1;
+            result = ETIMEDOUT;
+            for (int i = 0; i < 500; i++) {   /* the tick thread answers within a tick or two */
+                if (atomic_load(&sh.done_seq) == seq) {
+                    result = atomic_load(&sh.cmd_result);
+                    break;
+                }
+                struct timespec ts = { 0, 1000000L };
+                nanosleep(&ts, NULL);
+            }
+            break;
+        }
+        default:
+            MsgError(rcvid, EINVAL);
+            continue;
+        }
+        status_copy(&st);
+        st.result = result;
+        MsgReply(rcvid, EOK, &st, sizeof(st));
+    }
+    return NULL;
+}
+
+/* ---------- main ---------- */
+
+static int open_retry(const char *path, int flags)
+{
+    for (int i = 0;; i++) {
+        int fd = open(path, flags);
+        if (fd != -1) {
+            return fd;
+        }
+        if (i == 0 || (i % 10) == 0) {
+            fprintf(stderr, "guard: waiting for %s (%s)\n", path, strerror(errno));
+        }
+        sleep(1);
+    }
+}
+
+static void usage(void)
+{
+    fprintf(stderr,
+            "usage: guard [-P prio] [-r period_us] [-S stale_ms] [-A planner_ms] [-G pause_ms] [-L force_limit]\n"
+            "             [-c contact_cap] [-V max_speed] [-T run_ms] [-X top_mm_s] [-D press_mm]\n"
+            "             [-n smooth] [-d contact_delta]\n"
+            "             [-m min_rise] [-f drop_frac] [-w window_ms] [-l low_margin] [-v]\n");
+}
+
+int main(int argc, char *argv[])
+{
+    detector_default_params(&dparams);
+    int c;
+    while ((c = getopt(argc, argv, "P:r:S:A:G:L:c:V:T:X:D:n:d:m:f:w:l:v")) != -1) {
+        switch (c) {
+        case 'P': opt_prio = atoi(optarg); break;
+        case 'r': opt_period_us = atoi(optarg); break;
+        case 'S': opt_stale_ms = atoi(optarg); break;
+        case 'A': opt_planner_ms = atoi(optarg); break;
+        case 'G': opt_pause_ms = atoi(optarg); break;
+        case 'L': opt_force_limit = atoi(optarg); break;
+        case 'c': opt_contact_cap = atoi(optarg); break;
+        case 'V': opt_max_speed = atoi(optarg); break;
+        case 'T': opt_run_ms = atoi(optarg); break;
+        case 'X': opt_top_mm_s = (float)atof(optarg); break;
+        case 'D': opt_press_mm = (float)atof(optarg); break;
+        case 'n': dparams.smooth_n = atoi(optarg); break;
+        case 'd': dparams.contact_delta = (float)atof(optarg); break;
+        case 'm': dparams.min_rise = (float)atof(optarg); break;
+        case 'f': dparams.drop_frac = (float)atof(optarg); break;
+        case 'w': dparams.window_ms = atoi(optarg); break;
+        case 'l': opt_low_margin = (float)atof(optarg); break;
+        case 'v': opt_verbose = 1; break;
+        default: usage(); return EXIT_FAILURE;
+        }
+    }
+    if (opt_period_us < 100) {
+        opt_period_us = 100;
+    }
+    t0_ns = link_now_ns();
+
+    if (mlockall(MCL_CURRENT | MCL_FUTURE) == -1) {
+        fprintf(stderr, "guard: mlockall: %s (continuing)\n", strerror(errno));
+    }
+
+    force_fd = open_retry("/dev/force", O_RDONLY);
+    needle_fd = open_retry("/dev/needle", O_RDWR);   /* the one writer; EBUSY if taken */
+
+    name_attach_t *att = name_attach(NULL, PUNCTURE_GUARD_NAME, 0);
+    if (att == NULL) {
+        perror("guard: name_attach");
+        return EXIT_FAILURE;
+    }
+
+    /* The helper threads start before this thread raises its priority, so
+     * they begin at the default priority, not the guard's. */
+    pthread_t log_tid, chan_tid;
+    int rc = pthread_create(&log_tid, NULL, logger_thread, NULL);
+    if (rc == 0) {
+        rc = pthread_create(&chan_tid, NULL, channel_thread, att);
+    }
+    if (rc != 0) {
+        fprintf(stderr, "guard: pthread_create: %s\n", strerror(rc));
+        return EXIT_FAILURE;
+    }
+
+    /* The tick: a private channel that keeps this thread's priority whatever
+     * arrives, and a timer that sends it a pulse every period. */
+    int chid = ChannelCreate(_NTO_CHF_FIXED_PRIORITY | _NTO_CHF_PRIVATE);
+    if (chid == -1) {
+        perror("guard: ChannelCreate");
+        return EXIT_FAILURE;
+    }
+    int coid = ConnectAttach(0, 0, chid, _NTO_SIDE_CHANNEL, 0);
+    if (coid == -1) {
+        perror("guard: ConnectAttach");
+        return EXIT_FAILURE;
+    }
+    rc = link_set_fifo(opt_prio);
+    if (rc != 0) {
+        fprintf(stderr, "guard: priority %d not set: %s\n", opt_prio, strerror(rc));
+        return EXIT_FAILURE;
+    }
+    /* Timers fire on the system clock's ticks, so ask for a whole number of them. */
+    struct _clockperiod cp;
+    uint64_t period_ns = (uint64_t)opt_period_us * 1000ULL;
+    if (ClockPeriod(CLOCK_REALTIME, NULL, &cp, 0) == 0 && cp.nsec > 0) {
+        uint64_t n = (period_ns + cp.nsec / 2) / cp.nsec;
+        if (n < 1) {
+            n = 1;
+        }
+        period_ns = n * cp.nsec;
+        event("system clock tick %lu ns; guard period %" PRIu64 " ns (%" PRIu64 " ticks)", (unsigned long)cp.nsec,
+              period_ns, n);
+    }
+    opt_period_us = (int)(period_ns / 1000ULL);
+    struct sigevent ev;
+    SIGEV_PULSE_INIT(&ev, coid, opt_prio, PULSE_TICK, 0);
+    timer_t timer;
+    if (timer_create(CLOCK_MONOTONIC, &ev, &timer) == -1) {
+        perror("guard: timer_create");
+        return EXIT_FAILURE;
+    }
+    struct itimerspec its;
+    its.it_value.tv_sec = 0;
+    its.it_value.tv_nsec = (long)period_ns;
+    its.it_interval = its.it_value;
+    if (timer_settime(timer, 0, &its, NULL) == -1) {
+        perror("guard: timer_settime");
+        return EXIT_FAILURE;
+    }
+
+    event("guard up: tick every %d us at priority %d; stale %d ms, planner %d ms, force limit %d, "
+          "contact cap %d%%, press %.1f mm; detector smooth %d, contact +%.0f, rise %.0f, fall %.0f%% in %d ms",
+          opt_period_us, opt_prio, opt_stale_ms, opt_planner_ms, opt_force_limit, opt_contact_cap, opt_press_mm,
+          dparams.smooth_n, dparams.contact_delta, dparams.min_rise, dparams.drop_frac * 100.0f,
+          dparams.window_ms);
+    needle_write("STOP\n");   /* start from a stopped needle */
+    t.state = GUARD_IDLE;
+
+    for (;;) {
+        struct _pulse pulse;
+        if (MsgReceivePulse(chid, &pulse, sizeof(pulse), NULL) == -1) {
+            continue;
+        }
+        if (pulse.code == PULSE_TICK) {
+            tick();
+        }
+    }
+}

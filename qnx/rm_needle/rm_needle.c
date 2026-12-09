@@ -9,6 +9,8 @@
  *   STOP        halt, and latch: SPEED is refused until RESUME
  *   RESUME      clear the latch (the pin stays halted until the next SPEED)
  *   HB          "I am alive" with no change
+ *   HOME        raise the needle to its start position (only while stopped;
+ *               the latch stays on)
  *
  * The safety mechanisms live here; the decisions do not. The guard decides
  * when to stop. rm_needle makes sure that:
@@ -256,6 +258,16 @@ static int apply_locked(char *line)
         g.last_write_ns = link_now_ns();
         g.latched = 0;
         send_locked("RESUME", 0);
+        return EOK;
+    }
+    if (strcasecmp(word, "HOME") == 0) {
+        g.last_write_ns = link_now_ns();
+        if (!g.latched) {
+            return EPERM;   /* stop first: HOME only moves a stopped needle */
+        }
+        if (send_locked("HOME", 0) != 0) {
+            return ENOTCONN;
+        }
         return EOK;
     }
     if (strcasecmp(word, "HB") == 0) {

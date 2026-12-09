@@ -11,6 +11,7 @@
  * monotonic time it arrived. Clients then:
  *
  *   devctl(fd, DCMD_FORCE_LATEST, ...)  newest sample and its age (the guard)
+ *   devctl(fd, DCMD_FORCE_SINCE, ...)   every sample from a given index on (the guard)
  *   devctl(fd, DCMD_FORCE_STATUS, ...)  link counters
  *   read(fd, ...)                       text lines "seq rig_ms force piezo age_us",
  *                                       from about one second back, then each new
@@ -72,11 +73,12 @@ static int opt_verbose = 0;
 static void store_line(const char *line, uint64_t rx_ns)
 {
     unsigned long seq, rig_ms;
-    long force, piezo;
+    long force, piezo, state = -1;
     if (line[0] == '#' || line[0] == '\0') {
         return;
     }
-    if (sscanf(line, "F %lu %lu %ld %ld", &seq, &rig_ms, &force, &piezo) != 4) {
+    int fields = sscanf(line, "F %lu %lu %ld %ld %ld", &seq, &rig_ms, &force, &piezo, &state);
+    if (fields != 4 && fields != 5) {
         pthread_mutex_lock(&g.lock);
         g.bad_lines++;
         pthread_mutex_unlock(&g.lock);
@@ -84,7 +86,8 @@ static void store_line(const char *line, uint64_t rx_ns)
     }
     puncture_sample_t s = {
         .seq = (uint32_t)seq, .rig_ms = (uint32_t)rig_ms,
-        .force_raw = (int32_t)force, .piezo_raw = (int32_t)piezo, .rx_ns = rx_ns,
+        .force_raw = (int32_t)force, .piezo_raw = (int32_t)piezo,
+        .rig_state = (fields == 5) ? (int32_t)state : -1, .rx_ns = rx_ns,
     };
     pthread_mutex_lock(&g.lock);
     if (g.total > 0) {
@@ -253,6 +256,37 @@ static int force_devctl(resmgr_context_t *ctp, io_devctl_t *msg, RESMGR_OCB_T *o
         nbytes = sizeof(out);
         break;
     }
+    case DCMD_FORCE_SINCE: {
+        /* The request and the reply share one buffer: read 'from', then fill in the rest. */
+        if (msg->i.nbytes < sizeof(force_since_t) ||
+            (size_t)ctp->info.msglen < sizeof(msg->i) + sizeof(force_since_t)) {
+            return EINVAL;
+        }
+        force_since_t *io = data;
+        uint64_t from = io->from;
+        pthread_mutex_lock(&g.lock);
+        uint64_t oldest = (g.total > RING_SIZE) ? g.total - RING_SIZE : 0;
+        if (from < oldest) {
+            from = oldest;
+        }
+        if (from > g.total) {
+            from = g.total;
+        }
+        uint64_t n = g.total - from;
+        if (n > FORCE_SINCE_MAX) {
+            n = FORCE_SINCE_MAX;
+        }
+        for (uint64_t i = 0; i < n; i++) {
+            io->samples[i] = g.ring[(from + i) % RING_SIZE];
+        }
+        io->first = from;
+        io->total = g.total;
+        io->count = (uint32_t)n;
+        io->connected = (uint32_t)g.connected;
+        pthread_mutex_unlock(&g.lock);
+        nbytes = sizeof(*io);
+        break;
+    }
     case DCMD_FORCE_STATUS: {
         force_status_t out;
         memset(&out, 0, sizeof(out));
@@ -319,7 +353,8 @@ int main(int argc, char *argv[])
     resmgr_attr_t rattr;
     memset(&rattr, 0, sizeof(rattr));
     rattr.nparts_max = 1;
-    rattr.msg_max_size = 4096;
+    rattr.msg_max_size = 4096;   /* holds a whole DCMD_FORCE_SINCE request */
+    _Static_assert(sizeof(io_devctl_t) + sizeof(force_since_t) <= 4096, "DCMD_FORCE_SINCE fits the receive buffer");
 
     if (resmgr_attach(dpp, &rattr, opt_name, _FTYPE_ANY, 0, &connect_funcs, &io_funcs, &attr) == -1) {
         perror("rm_force: resmgr_attach");
