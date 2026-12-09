@@ -25,7 +25,11 @@
  * passes commands to the tick thread and waits for the answer.
  *
  * The logger thread, at low priority, prints the tick thread's events, so
- * the tick thread never waits on output.
+ * the tick thread never waits on output. It also writes the trace: one CSV
+ * file per run in the -t folder (default /data/puncture/trace, "-" for none),
+ * one row per force sample from ARM until 300 samples after the stop, with
+ * the speed in force and the planner's proposal and note. The traces train
+ * the AI planner and feed the operator's chart.
  *
  * Pressed too deep: the guard does not see the needle's position, but it
  * knows the speeds it sent and for how long. From contact on it adds up
@@ -43,7 +47,7 @@
  *              [-L force_limit] [-c contact_cap] [-V max_speed] [-T run_ms]
  *              [-X top_mm_s] [-D press_mm]
  *              [-n smooth] [-d contact_delta] [-m min_rise] [-f drop_frac]
- *              [-w window_ms] [-l low_margin] [-v]
+ *              [-w window_ms] [-l low_margin] [-t trace_dir|-] [-v]
  */
 #include <errno.h>
 #include <fcntl.h>
@@ -55,6 +59,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include <sys/mman.h>
+#include <sys/stat.h>
 #include <time.h>
 #include <unistd.h>
 
@@ -85,6 +90,8 @@ static int      opt_run_ms = 20000;
 static float    opt_top_mm_s = 5.0f;     /* needle speed at SPEED 100 (the fake rig's; set for the real servo) */
 static float    opt_press_mm = 10.0f;    /* deepest press allowed without a give */
 static float    opt_low_margin = 40.0f;
+static const char *opt_trace_dir = "/data/puncture/trace";
+static int      opt_trace_after = 300;   /* samples traced after a stop */
 static int      opt_verbose = 0;
 static detector_params_t dparams;
 
@@ -92,6 +99,7 @@ static detector_params_t dparams;
 
 static struct {
     _Atomic int32_t  proposal;
+    _Atomic int32_t  proposal_note;  /* the planner's note with it, -1 = none */
     _Atomic uint64_t proposal_ns;    /* 0 = no proposal yet */
     _Atomic uint64_t proposals;
 
@@ -102,7 +110,7 @@ static struct {
 
     pthread_mutex_t  status_lock;
     guard_status_t   status;         /* published by the tick thread */
-} sh = { .status_lock = PTHREAD_MUTEX_INITIALIZER };
+} sh = { .status_lock = PTHREAD_MUTEX_INITIALIZER, .proposal_note = -1 };
 
 /* ---------- event log: written by the tick thread, printed by the logger ---------- */
 
@@ -126,12 +134,80 @@ static void event(const char *fmt, ...)
     atomic_store_explicit(&ev_head, h + 1, memory_order_release);
 }
 
+/* ---------- trace: written by the tick thread, saved by the logger ---------- */
+
+enum { TR_MARK_CONTACT = 1, TR_MARK_GIVE = 2, TR_MARK_CLICK = 4, TR_MARK_LIMIT = 8 };
+
+typedef struct {
+    uint32_t run, rig_ms;
+    int32_t  force, piezo;
+    float    smoothed, baseline;
+    int32_t  press_um;         /* estimated press since contact, micrometres */
+    int32_t  note;             /* the planner's note (the AI's prediction), -1 = none */
+    int16_t  speed, proposal;  /* the speed in force, and the planner's proposal */
+    uint8_t  state, hold, contact, mark, stop, pad[3];
+} trace_row_t;
+
+#define TR_N 16384
+static trace_row_t tr_ring[TR_N];
+static _Atomic uint32_t tr_head;
+
+static struct {
+    FILE    *f;
+    uint32_t run, tail, lost;
+} tr;
+
+static void trace_save(void)
+{
+    uint32_t h = atomic_load_explicit(&tr_head, memory_order_acquire);
+    if (h - tr.tail > TR_N) {
+        tr.lost += h - tr.tail - TR_N;
+        if (tr.f) {
+            fprintf(tr.f, "# %u rows lost\n", h - tr.tail - TR_N);
+        }
+        tr.tail = h - TR_N;
+    }
+    while (tr.tail != h) {
+        const trace_row_t *r = &tr_ring[tr.tail % TR_N];
+        if (tr.f == NULL || r->run != tr.run) {
+            if (tr.f) {
+                fclose(tr.f);
+            }
+            char path[256];
+            snprintf(path, sizeof(path), "%s/run-%04u.csv", opt_trace_dir, r->run);
+            tr.f = fopen(path, "w");
+            tr.run = r->run;
+            if (tr.f == NULL) {
+                fprintf(stderr, "guard: trace %s: %s\n", path, strerror(errno));
+            } else {
+                fprintf(tr.f, "# puncture guard trace: run %u, resting load %.1f, top speed %.2f mm/s at SPEED 100\n"
+                              "rig_ms,force,piezo,smoothed,press_um,contact,state,hold,speed,proposal,note,mark,stop\n",
+                        r->run, (double)r->baseline, (double)opt_top_mm_s);
+            }
+        }
+        if (tr.f) {
+            fprintf(tr.f, "%u,%d,%d,%.1f,%d,%u,%u,%u,%d,%d,%d,%u,%u\n", r->rig_ms, (int)r->force, (int)r->piezo,
+                    (double)r->smoothed, (int)r->press_um, r->contact, r->state, r->hold, r->speed, r->proposal,
+                    (int)r->note, r->mark, r->stop);
+        }
+        tr.tail++;
+    }
+    if (tr.f) {
+        fflush(tr.f);
+    }
+}
+
 static void *logger_thread(void *arg)
 {
     (void)arg;
     int rc = link_set_fifo(8);
     if (rc != 0) {
         fprintf(stderr, "guard: logger priority not set: %s\n", strerror(rc));
+    }
+    int tracing = strcmp(opt_trace_dir, "-") != 0;
+    if (tracing && mkdir(opt_trace_dir, 0755) == -1 && errno != EEXIST) {
+        fprintf(stderr, "guard: trace folder %s: %s (no traces)\n", opt_trace_dir, strerror(errno));
+        tracing = 0;
     }
     uint32_t tail = 0;
     for (;;) {
@@ -147,6 +223,11 @@ static void *logger_thread(void *arg)
             tail++;
         }
         fflush(stderr);
+        if (tracing) {
+            trace_save();
+        } else {
+            tr.tail = atomic_load_explicit(&tr_head, memory_order_acquire);
+        }
     }
     return NULL;
 }
@@ -182,6 +263,7 @@ static struct {
     int      rig_halt_pending; /* ...and has since reported itself latched */
     int      rig_halt_state;
     double   press_mm;         /* estimated travel since contact */
+    int      trace_after;      /* samples still to trace after a stop */
 
     /* last run */
     float    give_from, give_to;
@@ -247,6 +329,7 @@ static void stop_run(uint32_t why, const char *text)
     t.state = GUARD_STOPPED;
     t.last_stop = why;
     t.stops[why]++;
+    t.trace_after = opt_trace_after;
     event("STOP (%s); force %d, peak %.0f, resting %.0f%s", text, (int)t.latest.force_raw, t.det.peak,
           t.baseline, rc == EOK ? "" : "; /dev/needle refused the write, the rig's cut-out will halt it");
 }
@@ -255,6 +338,28 @@ static void baseline_reset(void)
 {
     t.bl_n = t.bl_i = 0;
     t.bl_sum = 0;
+}
+
+static void trace_row(const puncture_sample_t *s, uint8_t mark)
+{
+    uint32_t h = atomic_load_explicit(&tr_head, memory_order_relaxed);
+    trace_row_t *r = &tr_ring[h % TR_N];
+    r->run = t.run;
+    r->rig_ms = s->rig_ms;
+    r->force = s->force_raw;
+    r->piezo = s->piezo_raw;
+    r->smoothed = t.det.smoothed;
+    r->baseline = t.baseline;
+    r->press_um = (int32_t)(t.press_mm * 1000.0);
+    r->note = atomic_load_explicit(&sh.proposal_note, memory_order_relaxed);
+    r->speed = (int16_t)t.speed_sent;
+    r->proposal = (int16_t)atomic_load_explicit(&sh.proposal, memory_order_relaxed);
+    r->state = (uint8_t)t.state;
+    r->hold = (uint8_t)t.hold;
+    r->contact = (uint8_t)t.det.touching;
+    r->mark = mark;
+    r->stop = (uint8_t)t.last_stop;
+    atomic_store_explicit(&tr_head, h + 1, memory_order_release);
 }
 
 static void handle_sample(const puncture_sample_t *s)
@@ -276,6 +381,11 @@ static void handle_sample(const puncture_sample_t *s)
         return;
     }
     if (t.state != GUARD_ADVANCE && t.state != GUARD_HOLD) {
+        if (t.state == GUARD_STOPPED && t.trace_after > 0) {
+            t.trace_after--;
+            detector_feed(&t.det, s->rig_ms, s->force_raw, s->piezo_raw);   /* keeps the smoothed column */
+            trace_row(s, 0);
+        }
         return;
     }
     /* The rig's own state. Samples sent before it acted on RESUME still say
@@ -307,6 +417,9 @@ static void handle_sample(const puncture_sample_t *s)
     } else {
         t.low_count = 0;
     }
+    trace_row(s, (uint8_t)(((ev & DET_EV_CONTACT) ? TR_MARK_CONTACT : 0) | ((ev & DET_EV_GIVE) ? TR_MARK_GIVE : 0) |
+                           ((ev & DET_EV_CLICK) ? TR_MARK_CLICK : 0) |
+                           (s->force_raw >= opt_force_limit ? TR_MARK_LIMIT : 0)));
 }
 
 static int do_command(int cmd, uint64_t now)
@@ -631,6 +744,7 @@ static void *channel_thread(void *arg)
         switch (msg.m.cmd) {
         case GUARD_CMD_PROPOSE: {
             int v = msg.m.arg < 0 ? 0 : msg.m.arg > 100 ? 100 : msg.m.arg;
+            atomic_store(&sh.proposal_note, msg.m.note);
             atomic_store(&sh.proposal, v);
             atomic_store(&sh.proposal_ns, link_now_ns());
             atomic_fetch_add(&sh.proposals, 1);
@@ -687,14 +801,14 @@ static void usage(void)
             "usage: guard [-P prio] [-r period_us] [-S stale_ms] [-A planner_ms] [-G pause_ms] [-L force_limit]\n"
             "             [-c contact_cap] [-V max_speed] [-T run_ms] [-X top_mm_s] [-D press_mm]\n"
             "             [-n smooth] [-d contact_delta]\n"
-            "             [-m min_rise] [-f drop_frac] [-w window_ms] [-l low_margin] [-v]\n");
+            "             [-m min_rise] [-f drop_frac] [-w window_ms] [-l low_margin] [-t trace_dir|-] [-v]\n");
 }
 
 int main(int argc, char *argv[])
 {
     detector_default_params(&dparams);
     int c;
-    while ((c = getopt(argc, argv, "P:r:S:A:G:L:c:V:T:X:D:n:d:m:f:w:l:v")) != -1) {
+    while ((c = getopt(argc, argv, "P:r:S:A:G:L:c:V:T:X:D:n:d:m:f:w:l:t:v")) != -1) {
         switch (c) {
         case 'P': opt_prio = atoi(optarg); break;
         case 'r': opt_period_us = atoi(optarg); break;
@@ -713,6 +827,7 @@ int main(int argc, char *argv[])
         case 'f': dparams.drop_frac = (float)atof(optarg); break;
         case 'w': dparams.window_ms = atoi(optarg); break;
         case 'l': opt_low_margin = (float)atof(optarg); break;
+        case 't': opt_trace_dir = optarg; break;
         case 'v': opt_verbose = 1; break;
         default: usage(); return EXIT_FAILURE;
         }

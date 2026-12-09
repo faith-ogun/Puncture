@@ -63,6 +63,8 @@ typedef struct {
     uint16_t type;   /* GUARD_MSG_TYPE */
     uint16_t cmd;    /* enum guard_cmd */
     int32_t  arg;    /* PROPOSE: speed 0..100 */
+    int32_t  note;   /* PROPOSE: the planner's own note, kept in the trace (the AI's
+                      * predicted distance to the give, in micrometres); -1 = none */
 } guard_msg_t;
 
 typedef struct {

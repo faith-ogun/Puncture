@@ -56,7 +56,7 @@ static int guard_open(void)
 
 static int guard_send(int coid, int cmd, int arg, guard_status_t *st)
 {
-    guard_msg_t m = { .type = GUARD_MSG_TYPE, .cmd = (uint16_t)cmd, .arg = arg };
+    guard_msg_t m = { .type = GUARD_MSG_TYPE, .cmd = (uint16_t)cmd, .arg = arg, .note = -1 };
     if (MsgSend(coid, &m, sizeof(m), st, sizeof(*st)) == -1) {
         return errno;
     }

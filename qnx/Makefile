@@ -4,11 +4,11 @@
 
 CC      := qcc
 TARGET  := -Vgcc_ntoaarch64le
-CFLAGS  := $(TARGET) -std=gnu11 -O2 -g -Wall -Wextra -Werror=implicit-function-declaration -Iinclude -Icommon -Iguard
+CFLAGS  := $(TARGET) -std=gnu11 -O2 -g -Wall -Wextra -Werror=implicit-function-declaration -Iinclude -Icommon -Iguard -Iplanner
 LDFLAGS := $(TARGET)
 OUT     := build
 
-PROGRAMS := $(OUT)/rm_force $(OUT)/rm_needle $(OUT)/guard $(OUT)/guardctl $(OUT)/rm_smoke
+PROGRAMS := $(OUT)/rm_force $(OUT)/rm_needle $(OUT)/guard $(OUT)/guardctl $(OUT)/planner $(OUT)/rm_smoke
 
 all: $(PROGRAMS)
 
@@ -30,18 +30,31 @@ $(OUT)/guard: guard/guard.c guard/detector.c guard/detector.h $(OUT)/link.o incl
 $(OUT)/guardctl: guard/guardctl.c $(OUT)/link.o include/puncture_guard.h | $(OUT)
 	$(CC) $(CFLAGS) -o $@ guard/guardctl.c $(OUT)/link.o $(LDFLAGS) -lsocket
 
+$(OUT)/planner: planner/planner.c planner/pmodel.c planner/pmodel.h $(OUT)/link.o include/puncture_dev.h include/puncture_guard.h | $(OUT)
+	$(CC) $(CFLAGS) -o $@ planner/planner.c planner/pmodel.c $(OUT)/link.o $(LDFLAGS) -lsocket -lm
+
 $(OUT)/rm_smoke: tests/rm_smoke.c include/puncture_dev.h | $(OUT)
 	$(CC) $(CFLAGS) -o $@ tests/rm_smoke.c $(LDFLAGS)
 
-# The detector's tests run on the Mac (or any host) with its own compiler:
+# The detector's and the planner model's tests run on the Mac (or any host)
+# with its own compiler:
 #     make -C qnx host-test
+# host-lib builds the planner model's code as a shared library, which
+# ai/train_planner.py loads so that training computes the network's inputs
+# with the same code as the planner on QNX.
 HOSTCC ?= cc
-host-test:
+host-test: host-lib
 	mkdir -p $(OUT)/host
 	$(HOSTCC) -std=gnu11 -O2 -Wall -Wextra -Iguard -o $(OUT)/host/detector_test tests/detector_test.c guard/detector.c -lm
 	$(OUT)/host/detector_test
+	$(HOSTCC) -std=gnu11 -O2 -Wall -Wextra -Iplanner -o $(OUT)/host/pmodel_test tests/pmodel_test.c planner/pmodel.c -lm
+	$(OUT)/host/pmodel_test
+
+host-lib:
+	mkdir -p $(OUT)/host
+	$(HOSTCC) -std=gnu11 -O2 -Wall -Wextra -shared -fPIC -o $(OUT)/host/libpmodel.so planner/pmodel.c -lm
 
 clean:
 	rm -rf $(OUT)
 
-.PHONY: all clean host-test
+.PHONY: all clean host-test host-lib

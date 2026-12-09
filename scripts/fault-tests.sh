@@ -14,6 +14,7 @@
 #                      reads the rig's state and records that the rig halted it
 #
 # Usage: RIG_PID=<fake_rig pid> RIG_LOG=<fake_rig output file> scripts/fault-tests.sh [test ...]
+# The planner is guardctl's scripted stand-in unless PLANNER=planner (the AI).
 # With no test names, all run in the order above. The guard, rm_force and
 # rm_needle must be running on the guest (scripts/qnx-deploy.sh start).
 set -u
@@ -27,7 +28,12 @@ status() { g guardctl status; }
 first() { status | head -1; }
 last_stop() { status | sed -n 's/^last stop: //p' | cut -d' ' -f1-3; }
 state_of() { echo "$1" | sed -n 's/^state \([A-Z]*\).*/\1/p'; }
-planner() { g "slay -f guardctl >/dev/null 2>&1; nohup guardctl plan $* > /data/puncture/log/plan.log 2>&1 < /dev/null &"; }
+PLANNER=${PLANNER:-guardctl}
+case "$PLANNER" in
+planner) PLANNER_CMD="planner" ;;
+*) PLANNER=guardctl; PLANNER_CMD="guardctl plan" ;;
+esac
+planner() { g "slay -f $PLANNER >/dev/null 2>&1; nohup $PLANNER_CMD $* > /data/puncture/log/plan.log 2>&1 < /dev/null &"; }
 begin_run() { g "guardctl home >/dev/null 2>&1; sleep 0.5; guardctl arm | head -1"; }
 mark() { wc -l < "$RIG_LOG"; }
 rig_since() { tail -n +"$(($1 + 1))" "$RIG_LOG"; }
@@ -54,7 +60,7 @@ t_planner_killed() {
     planner
     begin_run >/dev/null
     sleep 0.4
-    g "slay -f guardctl"
+    g "slay -f $PLANNER"
     sleep 0.4
     held=$(first)
     planner
@@ -159,6 +165,6 @@ tests=${*:-planner_killed planner_hung sensor_free_air sensor_mid_press force_pa
 for t in $tests; do
     "t_$t"
 done
-g "slay -f guardctl; guardctl stop >/dev/null; guardctl home >/dev/null"
+g "slay -f $PLANNER; guardctl stop >/dev/null; guardctl home >/dev/null"
 echo "--- fault tests: $pass passed, $fail failed"
 [ "$fail" = 0 ]

@@ -1,0 +1,11 @@
+runs used: 58 (44 to train, 14 held out); steps: 12157 to train, 4544 held out
+network: 9 inputs, 16 hidden units, 1 output; 177 numbers
+give depth in these runs: 1.68 to 3.91 mm of press (median 2.75)
+mean error, training runs: 0.557 mm
+mean error, held-out runs: 0.543 mm; within 1 mm of the give: 0.246 mm
+press depth alone (give assumed at the median, 2.72 mm), held-out runs: 0.297 mm; within 1 mm of the give: 0.277 mm
+held-out steps where the give came sooner than predicted: 9% (aimed at 10%)
+held-out steps within 1 mm of the give where the network said 0.3 mm or more too far: 48 of 1622
+C planner code vs numpy on the held-out steps: largest difference 4.08e-06 mm
+replay, network, on the 14 held-out runs, 40% down to 10% between 1.2 and 0.4 mm: speed at the give 15% or less in 14 of 14 (highest 10%); contact to give median 3.19 s (steady 10%: 5.54 s, steady 30%: 1.85 s)
+replay, press depth alone, on the 14 held-out runs, 40% down to 10% between 1.2 and 0.4 mm: speed at the give 15% or less in 14 of 14 (highest 10%); contact to give median 3.56 s (steady 10%: 5.54 s, steady 30%: 1.85 s)
