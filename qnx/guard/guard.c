@@ -844,6 +844,16 @@ int main(int argc, char *argv[])
     force_fd = open_retry("/dev/force", O_RDONLY);
     needle_fd = open_retry("/dev/needle", O_RDWR);   /* the one writer; EBUSY if taken */
 
+    /* Start at the newest sample. When SLM restarts the guard, rm_force may have been running
+     * for a while, and its ring still holds up to 8,192 samples from before this guard: they
+     * are not this guard's to judge (they could be from a press), they would skew the resting
+     * load, and reading from 0 would count them as missed. */
+    force_status_t fs;
+    if (devctl(force_fd, DCMD_FORCE_STATUS, &fs, sizeof(fs), NULL) == EOK) {
+        t.next_index = fs.total;
+    }
+    event("started at force sample %llu", (unsigned long long)t.next_index);
+
     name_attach_t *att = name_attach(NULL, PUNCTURE_GUARD_NAME, 0);
     if (att == NULL) {
         perror("guard: name_attach");
