@@ -67,7 +67,11 @@ allow puncture_planner_t self:ability {
 # The operator's SSH login (user_root_t) may drop a command to the planner's type,
 # so the policy test can check what the planner's type is refused
 # (on -T puncture_planner_t secpol_probe). Dropping to a type with fewer rights
-# gains nothing. scripts/qnx-policy.sh writes this into user_root_t's generated block.
+# gains nothing. It may also run tracelogger (scripts/qnx-trace.sh), which needs the
+# trace ability to set up the kernel's trace buffers: the develop image's recording
+# did not write that ability down, so it is named here. Neither gives Puncture's own
+# programs anything. scripts/qnx-policy.sh writes this into user_root_t's generated block.
 allow user_root_t self:ability {
     settypeid:puncture_planner_t
+    trace
 };

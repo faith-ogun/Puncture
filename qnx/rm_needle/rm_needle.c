@@ -46,6 +46,7 @@ struct needle_ocb;
 #include <sys/iofunc.h>
 #include <sys/dispatch.h>
 #include <sys/neutrino.h>
+#include <sys/trace.h>
 
 #include "puncture_dev.h"
 #include "link.h"
@@ -165,6 +166,7 @@ static void *heartbeat_thread(void *arg)
         } else {
             if (g.heartbeating) {
                 fprintf(stderr, "rm_needle: writer silent or link down; heartbeats stopped\n");
+                trace_logf(PUNCTURE_TRACE_NEEDLE, "rm_needle: writer silent or link down; heartbeats stopped");
             }
             g.heartbeating = 0;
         }
@@ -193,6 +195,7 @@ static void needle_ocb_free(IOFUNC_OCB_T *ocb)
         send_locked("STOP", 0);
         pthread_mutex_unlock(&g.lock);
         fprintf(stderr, "rm_needle: writer closed; pin stopped and latched\n");
+        trace_logf(PUNCTURE_TRACE_NEEDLE, "rm_needle: writer closed; pin stopped and latched");
     }
     free(ocb);
 }

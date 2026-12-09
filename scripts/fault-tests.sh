@@ -150,7 +150,7 @@ t_planner_hung() {
 
 t_sensor_free_air() {
     planner
-    begin_run >/dev/null
+    armed=$(begin_run)
     sleep 0.2
     kill -USR1 "$RIG_PID"
     sleep 0.6
@@ -159,6 +159,8 @@ t_sensor_free_air() {
     wait_stopped
     stop=$(last_stop)
     case "$held" in *"HOLD (hold bits 0x8)"*) h=0 ;; *) h=1 ;; esac
+    # If the guard never armed, say what the arm command answered.
+    [ "$h" = 0 ] || held="$held [arm said: $armed; guard: $(status | sed -n 's/^last event: //p')]"
     [ "$h" = 0 ] && [ "$stop" = "the skin gave" ]
     report sensor_free_air "HOLD 0x8, then a stop on the give" "${held%%, run*}; then: $stop" $?
 }

@@ -107,4 +107,10 @@ typedef struct {
 #define DCMD_FORCE_SINCE   __DIOTF(_DCMD_MISC, 0x52, force_since_t)
 #define DCMD_NEEDLE_STATUS __DIOF(_DCMD_MISC, 0x60, needle_status_t)
 
+/* User event codes in QNX kernel traces (tracelogger): each program writes what it decided
+ * into the trace as a string, beside the kernel's own events. */
+#define PUNCTURE_TRACE_GUARD   100   /* the guard's event log: armed, contact, give, HOLD, STOP */
+#define PUNCTURE_TRACE_PLANNER 200   /* the planner: contact and its prediction, the guard's stop */
+#define PUNCTURE_TRACE_NEEDLE  300   /* rm_needle: the writer gone (needle stopped), heartbeats stopped */
+
 #endif /* PUNCTURE_DEV_H */

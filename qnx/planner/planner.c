@@ -38,6 +38,7 @@
 #include <devctl.h>
 #include <sys/dispatch.h>
 #include <sys/neutrino.h>
+#include <sys/trace.h>
 
 #include "puncture_dev.h"
 #include "puncture_guard.h"
@@ -237,6 +238,8 @@ int main(int argc, char *argv[])
                 rem_at_contact = rem;
                 printf("planner: run %u: contact; %s%.2f mm to the give, asking %d%%\n", run,
                        have_model ? "predicting " : "no model, ", (double)rem, want);
+                trace_logf(PUNCTURE_TRACE_PLANNER, "planner: run %u: contact; %s%.2f mm to the give, asking %d%%", run,
+                           have_model ? "predicting " : "no model, ", (double)rem, want);
             }
         }
 
@@ -255,6 +258,8 @@ int main(int argc, char *argv[])
                        "%.2f mm last; %u step(s) held slow because the force was falling\n",
                        run, stop_name(st.last_stop), (double)st.press_mm, (double)rem_at_contact, (double)rem,
                        falling_steps);
+                trace_logf(PUNCTURE_TRACE_PLANNER, "planner: run %u: guard stopped (%s); predicted %.2f mm at contact",
+                           run, stop_name(st.last_stop), (double)rem_at_contact);
             } else if (opt_verbose) {
                 printf("planner: guard state %u, run %u\n", st.state, st.run);
             }

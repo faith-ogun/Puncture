@@ -67,6 +67,7 @@
 #include <sys/dispatch.h>
 #include <sys/iomsg.h>
 #include <sys/neutrino.h>
+#include <sys/trace.h>
 
 #include "puncture_dev.h"
 #include "puncture_guard.h"
@@ -132,6 +133,8 @@ static void event(const char *fmt, ...)
     va_end(ap);
     snprintf(last_event, sizeof(last_event), "%s", dst + n);
     atomic_store_explicit(&ev_head, h + 1, memory_order_release);
+    /* The same line into the kernel trace, if tracelogger is running (a few per run). */
+    trace_logf(PUNCTURE_TRACE_GUARD, "guard: %s", dst + n);
 }
 
 /* ---------- trace: written by the tick thread, saved by the logger ---------- */
