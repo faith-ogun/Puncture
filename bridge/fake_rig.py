@@ -24,6 +24,10 @@ for 150 ms, or the command link drops, it halts the needle and latches until RES
 HOME (only while halted) raises the needle to the start and puts fresh skin
 under it, which starts the next run; --vary gives each run a different skin.
 
+With --serial it plays the Uno itself instead: no TCP ports, the same lines on a
+pseudo-terminal (a software serial port), whose path it prints. bridge/bridge.py --port <path>
+then carries them to QNX exactly as it will for the real Uno.
+
 Faults, for testing the guard (send the signal to this process):
   SIGUSR1  unplug the force sensor / plug it back in (the reading drops to 0)
   SIGUSR2  pause the force samples / resume them (the link stays up)
@@ -35,12 +39,15 @@ them (the overshoot).
 
 import argparse
 import collections
+import os
 import random
+import select
 import signal
 import socket
 import sys
 import threading
 import time
+import tty
 
 CUTOUT_S = 0.150
 
@@ -334,6 +341,50 @@ def needle_server(rig, a, stop):
     srv.close()
 
 
+def serial_link(rig, a, stop, master):
+    """Play the Uno's USB port on a pseudo-terminal: samples out, command lines in.
+
+    Like a USB serial port with nobody reading, samples that cannot be written are dropped."""
+    os.set_blocking(master, False)
+    buf = b""
+    pending = b"# puncture rig ready: fake rig on a pseudo-terminal, latched until RESUME\n"
+    while not stop.is_set():
+        with rig.out_cv:
+            if not rig.outq:
+                rig.out_cv.wait(timeout=0.002)
+            batch = list(rig.outq)
+            rig.outq.clear()
+        if batch:
+            pending += "".join(batch).encode()
+            rig.samples_out += len(batch)
+        if pending:
+            try:
+                n = os.write(master, pending)
+                pending = pending[n:]
+            except BlockingIOError:
+                pass
+            except OSError:
+                pending = b""
+            if len(pending) > 64 * 1024:
+                pending = b""  # nobody is reading the port
+        try:
+            r, _, _ = select.select([master], [], [], 0)
+            data = os.read(master, 4096) if r else b""
+        except OSError:
+            data = b""
+        buf += data
+        while b"\n" in buf:
+            line, buf = buf.split(b"\n", 1)
+            parts = line.decode(errors="replace").split()
+            if len(parts) == 4 and parts[0] == "N":
+                try:
+                    rig.command(parts[2], int(parts[3]))
+                except ValueError:
+                    rig.log(f"bad line {line!r}")
+            elif parts:
+                rig.log(f"bad line {line!r}")
+
+
 def main():
     p = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     p.add_argument("--bind", default="127.0.0.1")
@@ -353,6 +404,8 @@ def main():
     p.add_argument("--noise", type=float, default=6.0, help="standard deviation, counts")
     p.add_argument("--seed", type=int, default=None)
     p.add_argument("--status", type=float, default=0.0, help="print a status line every N seconds (0 = off)")
+    p.add_argument("--serial", action="store_true",
+                   help="play the Uno on a pseudo-terminal instead of TCP (for testing bridge/bridge.py)")
     a = p.parse_args()
     if a.seed is not None:
         random.seed(a.seed)
@@ -373,14 +426,23 @@ def main():
 
     signal.signal(signal.SIGUSR1, toggle_unplug)
     signal.signal(signal.SIGUSR2, toggle_pause)
-    threads = [
-        threading.Thread(target=sim_loop, args=(rig, a, stop), daemon=True),
-        threading.Thread(target=force_server, args=(rig, a, stop), daemon=True),
-        threading.Thread(target=needle_server, args=(rig, a, stop), daemon=True),
-    ]
+    threads = [threading.Thread(target=sim_loop, args=(rig, a, stop), daemon=True)]
+    if a.serial:
+        master, slave = os.openpty()
+        tty.setraw(slave)  # no echo or line editing, like a real serial port; kept open so the port lives
+        rig.force_connected = rig.needle_connected = True
+        threads.append(threading.Thread(target=serial_link, args=(rig, a, stop, master), daemon=True))
+    else:
+        threads += [
+            threading.Thread(target=force_server, args=(rig, a, stop), daemon=True),
+            threading.Thread(target=needle_server, args=(rig, a, stop), daemon=True),
+        ]
     for t in threads:
         t.start()
-    rig.log(f"fake rig listening on {a.bind}:{a.force_port} (force) and {a.bind}:{a.needle_port} (needle)")
+    if a.serial:
+        rig.log(f"fake Uno on serial port {os.ttyname(slave)}")
+    else:
+        rig.log(f"fake rig listening on {a.bind}:{a.force_port} (force) and {a.bind}:{a.needle_port} (needle)")
     last_status = time.monotonic()
     while not stop.is_set():
         time.sleep(0.1)
