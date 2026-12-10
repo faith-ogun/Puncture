@@ -67,7 +67,18 @@ wait_back() {
     done
     return 1
 }
-begin_run() { g "guardctl home >/dev/null 2>&1; sleep 0.5; guardctl arm | head -1"; }
+# Arm a run. The guard refuses an arm until the rig reports the needle at its start and the
+# resting load is measured (it sends HOME again when a HOME was lost on a real serial link), so
+# the arm is retried. Prints the guard's last reply.
+begin_run() {
+    g "guardctl home >/dev/null 2>&1; sleep 0.5"
+    for _ in 1 2 3 4 5 6 7 8 9 10; do
+        r=$(g "guardctl arm | head -1")
+        case "$r" in "arm: done"*) break ;; esac
+        sleep 0.3
+    done
+    echo "$r"
+}
 mark() { wc -l < "$RIG_LOG"; }
 rig_since() { tail -n +"$(($1 + 1))" "$RIG_LOG"; }
 wait_stopped() {

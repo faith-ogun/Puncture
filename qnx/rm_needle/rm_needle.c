@@ -20,9 +20,12 @@
  *     opening it at all.
  *   - STOP latches until RESUME.
  *   - when the writer closes /dev/needle, or dies, the pin is stopped and latched.
- *   - heartbeats go to the rig every 50 ms only while the writer has sent a
+ *   - heartbeats go to the rig every 20 ms only while the writer has sent a
  *     command in the last 100 ms. If the writer hangs, the heartbeats stop and
  *     the rig's own cut-out halts the servo 150 ms after the last line.
+ *   - each heartbeat restates the command (STOP while latched, SPEED <n> while
+ *     running), and every line carries a check the rig verifies, so a line the
+ *     serial link garbles is dropped by the rig and put right 20 ms later.
  *
  * Reading /dev/needle gives one line of status text; devctl(DCMD_NEEDLE_STATUS)
  * gives the same as a struct.
@@ -81,7 +84,8 @@ static int send_locked(const char *cmd, int arg)
         return -1;
     }
     char line[64];
-    int n = snprintf(line, sizeof(line), "N %" PRIu32 " %s %d\n", g.seq, cmd, arg);
+    int n = snprintf(line, sizeof(line), "N %" PRIu32 " %s %d", g.seq, cmd, arg);
+    n += snprintf(line + n, sizeof(line) - (size_t)n, " *%04X\n", puncture_fletcher16(line, (size_t)n));
     if (send(g.fd, line, (size_t)n, 0) != n) {
         fprintf(stderr, "rm_needle: send failed (%s); link down\n", strerror(errno));
         shutdown(g.fd, SHUT_RDWR);   /* the link thread sees this, closes and reconnects */
@@ -138,7 +142,7 @@ static void *link_thread(void *arg)
     return NULL;
 }
 
-/* ---------- heartbeat thread: 50 ms, only while the writer is alive ---------- */
+/* ---------- heartbeat thread: every PUNCTURE_HEARTBEAT_MS, only while the writer is alive ---------- */
 
 static void *heartbeat_thread(void *arg)
 {
@@ -162,7 +166,10 @@ static void *heartbeat_thread(void *arg)
         int alive = g.has_writer &&
                     (now - g.last_write_ns) < (uint64_t)PUNCTURE_WRITER_SILENT_MS * 1000000ULL;
         if (alive && g.fd != -1) {
-            g.heartbeating = (send_locked("HB", 0) == 0);
+            /* The heartbeat restates the command, so a line lost on the way is put right
+             * here. Never RESUME: a rig that halted itself waits for QNX to decide. */
+            int rc = g.latched ? send_locked("STOP", 0) : send_locked("SPEED", g.speed);
+            g.heartbeating = (rc == 0);
         } else {
             if (g.heartbeating) {
                 fprintf(stderr, "rm_needle: writer silent or link down; heartbeats stopped\n");

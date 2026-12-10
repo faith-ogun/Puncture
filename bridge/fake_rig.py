@@ -52,6 +52,30 @@ import tty
 CUTOUT_S = 0.150
 
 
+def fletcher16(text):
+    """The line check of qnx/include/puncture_dev.h: Fletcher-16 of the text before " *"."""
+    a = b = 0
+    for byte in text.encode():
+        a = (a + byte) % 255
+        b = (b + a) % 255
+    return (b << 8) | a
+
+
+def with_check(text):
+    return f"{text} *{fletcher16(text):04X}\n"
+
+
+def checked(line):
+    """The text of a line whose " *XXXX" check is valid, or None."""
+    if len(line) < 6 or line[-6:-4] != " *":
+        return None
+    try:
+        value = int(line[-4:], 16)
+    except ValueError:
+        return None
+    return line[:-6] if value == fletcher16(line[:-6]) and line[-4:].upper() == line[-4:] else None
+
+
 class Phantom:
     """Pin position and the force it feels. Units: mm, mm/s, rig ADC counts."""
 
@@ -120,6 +144,7 @@ class Rig:
         self.runs = []          # finished runs
         self.run_no = 1
         self.halted_by = None
+        self.speed_ignored_said = False
         self.force_paused = False
         self.rng = random.Random(a.seed)
         self.out_cv = threading.Condition()
@@ -134,6 +159,8 @@ class Rig:
 
     # Called with the lock held.
     def halt(self, why):
+        if self.latched:
+            return  # already halted: QNX restates STOP every 20 ms; keep the first reason, say nothing
         moving = self.speed > 0
         if self.halted_by is None:
             self.halted_by = why if moving else f"{why}, needle already still"
@@ -158,6 +185,7 @@ class Rig:
             if cmd == "STOP":
                 self.halt("STOP from QNX")
             elif cmd == "RESUME":
+                self.speed_ignored_said = False
                 self.latched = False
                 self.cut_out = False
                 self.halted_by = None
@@ -169,7 +197,9 @@ class Rig:
                 self.new_run()
             elif cmd == "SPEED":
                 if self.latched:
-                    self.log(f"SPEED {arg} ignored: latched")
+                    if not self.speed_ignored_said:  # QNX restates SPEED every 20 ms; say it once
+                        self.log(f"SPEED {arg} ignored: latched")
+                        self.speed_ignored_said = True
                     return
                 arg = max(0, min(100, arg))
                 if arg != self.speed:
@@ -211,7 +241,8 @@ class Rig:
                  f"(touches at {skin['contact']:.2f} mm, gives after {skin['stretch']:.2f} mm, rise {skin['peak']:.0f})")
 
     def state_bits(self):
-        return (1 if self.latched else 0) | (2 if self.cut_out else 0) | (4 if self.speed > 0 else 0)
+        return ((1 if self.latched else 0) | (2 if self.cut_out else 0) | (4 if self.speed > 0 else 0)
+                | (16 if self.ph.pos <= 0.0 else 0))
 
     def tick(self, dt):
         """Advance the simulation by dt seconds; return one sample line's values."""
@@ -249,7 +280,7 @@ def sim_loop(rig, a, stop):
         while next_t <= now:
             force, piezo = rig.tick(period)
             rig_ms = int((next_t - rig.t0) * 1000) & 0xFFFFFFFF
-            batch.append(f"F {seq} {rig_ms} {force} {piezo} {rig.state_bits()}\n")
+            batch.append(with_check(f"F {seq} {rig_ms} {force} {piezo} {rig.state_bits()}"))
             seq = (seq + 1) & 0xFFFFFFFF
             next_t += period
         if batch and not rig.force_paused:
@@ -323,7 +354,8 @@ def needle_server(rig, a, stop):
                 buf += data
                 while b"\n" in buf:
                     line, buf = buf.split(b"\n", 1)
-                    parts = line.decode(errors="replace").split()
+                    text = checked(line.decode(errors="replace").rstrip("\r"))
+                    parts = text.split() if text is not None else ["?"]
                     if len(parts) == 4 and parts[0] == "N":
                         try:
                             rig.command(parts[2], int(parts[3]))
@@ -375,7 +407,8 @@ def serial_link(rig, a, stop, master):
         buf += data
         while b"\n" in buf:
             line, buf = buf.split(b"\n", 1)
-            parts = line.decode(errors="replace").split()
+            text = checked(line.decode(errors="replace").rstrip("\r"))
+            parts = text.split() if text is not None else ["?"]
             if len(parts) == 4 and parts[0] == "N":
                 try:
                     rig.command(parts[2], int(parts[3]))

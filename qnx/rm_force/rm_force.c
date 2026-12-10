@@ -77,6 +77,18 @@ static void store_line(const char *line, uint64_t rx_ns)
     if (line[0] == '#' || line[0] == '\0') {
         return;
     }
+    char text[128];
+    size_t len = strlen(line);
+    if (len < sizeof(text)) {
+        memcpy(text, line, len + 1);
+    }
+    if (len >= sizeof(text) || puncture_line_check(text) != 0) {   /* garbled on the way: never use it */
+        pthread_mutex_lock(&g.lock);
+        g.bad_lines++;
+        pthread_mutex_unlock(&g.lock);
+        return;
+    }
+    line = text;
     int fields = sscanf(line, "F %lu %lu %ld %ld %ld", &seq, &rig_ms, &force, &piezo, &state);
     if (fields != 4 && fields != 5) {
         pthread_mutex_lock(&g.lock);
@@ -92,9 +104,10 @@ static void store_line(const char *line, uint64_t rx_ns)
     pthread_mutex_lock(&g.lock);
     if (g.total > 0) {
         uint32_t expected = g.last_seq + 1u;
-        if (s.seq != expected) {
-            g.seq_gaps += (uint32_t)(s.seq - expected);
-        }
+        uint32_t jump = s.seq - expected;
+        if (jump != 0 && jump < 0x80000000u) {
+            g.seq_gaps += jump;   /* samples lost on the way */
+        }                         /* a jump backwards is the rig restarting (seq from 0): not a gap */
     }
     g.ring[g.total % RING_SIZE] = s;
     g.total++;

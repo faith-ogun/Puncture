@@ -6,8 +6,9 @@
  * while reading the newest force sample every 10 ms, then stops. At the end it
  * prints the status of both resource managers.
  *
- * Usage: rm_smoke [-s speed] [-t seconds] [-q]
+ * Usage: rm_smoke [-s speed] [-t seconds] [-q] [-c]
  *   -q  print only the summary, not every 100th sample
+ *   -c  only print the force link's counters (works while the guard holds /dev/needle)
  */
 #include <errno.h>
 #include <fcntl.h>
@@ -35,14 +36,16 @@ int main(int argc, char *argv[])
     int speed = 40;
     int seconds = 3;
     int quiet = 0;
+    int counters = 0;
     int c;
-    while ((c = getopt(argc, argv, "s:t:q")) != -1) {
+    while ((c = getopt(argc, argv, "s:t:qc")) != -1) {
         switch (c) {
         case 's': speed = atoi(optarg); break;
         case 't': seconds = atoi(optarg); break;
         case 'q': quiet = 1; break;
+        case 'c': counters = 1; break;
         default:
-            fprintf(stderr, "usage: rm_smoke [-s speed] [-t seconds] [-q]\n");
+            fprintf(stderr, "usage: rm_smoke [-s speed] [-t seconds] [-q] [-c]\n");
             return 2;
         }
     }
@@ -51,6 +54,18 @@ int main(int argc, char *argv[])
     if (force == -1) {
         perror("open /dev/force");
         return 1;
+    }
+    if (counters) {
+        force_status_t fs;
+        memset(&fs, 0, sizeof(fs));
+        int rc = devctl(force, DCMD_FORCE_STATUS, &fs, sizeof(fs), NULL);
+        if (rc != EOK) {
+            fprintf(stderr, "devctl /dev/force: %s\n", strerror(rc));
+            return 1;
+        }
+        printf("force:  connected=%" PRIu32 " total=%" PRIu64 " bad_lines=%" PRIu64 " seq_gaps=%" PRIu64 " reconnects=%" PRIu32 "\n",
+               fs.connected, fs.total, fs.bad_lines, fs.seq_gaps, fs.reconnects);
+        return 0;
     }
     int needle = open("/dev/needle", O_WRONLY);
     if (needle == -1) {

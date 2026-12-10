@@ -77,6 +77,13 @@
 #define PULSE_TICK (_PULSE_CODE_MINAVAIL + 1)
 #define NS_PER_MS  1000000ULL
 
+/* A RESUME can be garbled on the serial link (the Uno R3's USB chip garbles about 1
+ * command line in 7; the rig drops it). While the rig has not yet run in this run,
+ * the guard sends RESUME again every RESUME_RETRY_MS, RESUME_TRIES times in all,
+ * then stops the run. */
+#define RESUME_RETRY_MS 100
+#define RESUME_TRIES    5
+
 /* ---------- options ---------- */
 
 static int      opt_prio = 63;
@@ -265,6 +272,8 @@ static struct {
     int      rig_running_seen; /* the rig has reported itself unlatched in this run */
     int      rig_halt_pending; /* ...and has since reported itself latched */
     int      rig_halt_state;
+    uint64_t resume_ns;        /* when RESUME was last sent in this run */
+    int      resumes;          /* RESUMEs sent in this run */
     double   press_mm;         /* estimated travel since contact */
     int      trace_after;      /* samples still to trace after a stop */
 
@@ -441,6 +450,15 @@ static int do_command(int cmd, uint64_t now)
             event("ARM refused: resting load not measured yet (%d samples)", t.bl_n);
             return EAGAIN;
         }
+        if (t.latest.rig_state >= 0 && !(t.latest.rig_state & RIG_ST_AT_START)) {
+            /* The rig says the needle is not at its start: the HOME was lost on the way
+             * (the serial link garbles some lines). Send it again and measure the resting
+             * load afresh; the operator's arm is retried. */
+            needle_write("HOME\n");
+            baseline_reset();
+            event("ARM refused: the needle is not at its start; HOME sent again");
+            return EAGAIN;
+        }
         t.baseline = (float)t.bl_sum / (float)t.bl_n;
         detector_reset(&t.det, &dparams, t.baseline);
         int rc = needle_write("RESUME\n");
@@ -452,6 +470,8 @@ static int do_command(int cmd, uint64_t now)
         t.want_speed = 0;
         t.give_pending = t.limit_pending = t.low_count = 0;
         t.rig_running_seen = t.rig_halt_pending = 0;
+        t.resume_ns = now;
+        t.resumes = 1;
         t.press_mm = 0.0;
         t.last_stop = GUARD_STOP_NONE;
         t.run++;
@@ -625,7 +645,26 @@ static void tick(void)
         if (age != UINT64_MAX && age / 1000 > t.max_age_us && !(hold & (GUARD_HOLD_FORCE_STALE | GUARD_HOLD_FORCE_LINK))) {
             t.max_age_us = (uint32_t)(age / 1000);
         }
-        if (t.rig_halt_pending && !t.give_pending) {
+        if (!t.rig_running_seen && t.have_latest && t.latest.rig_state >= 0 &&
+            (t.latest.rig_state & RIG_ST_LATCHED) &&
+            !(hold & (GUARD_HOLD_FORCE_STALE | GUARD_HOLD_FORCE_LINK | GUARD_HOLD_NEEDLE_LINK)) &&
+            now - t.resume_ns > (uint64_t)RESUME_RETRY_MS * NS_PER_MS) {
+            /* The rig has not started. Its samples are fresh, so this latch is the one
+             * from before the arm, and the RESUME was lost on the way. Never after a
+             * press of its stop button: that halt is the operator's. */
+            if ((t.latest.rig_state & RIG_ST_BUTTON) || t.resumes >= RESUME_TRIES) {
+                char why[120];
+                snprintf(why, sizeof(why), "the rig did not start: still latched after %d RESUME%s%s",
+                         t.resumes, t.resumes == 1 ? "" : "s",
+                         (t.latest.rig_state & RIG_ST_BUTTON) ? " (its stop button is pressed)" : "");
+                stop_run(GUARD_STOP_RIG, why);
+            } else {
+                needle_write("RESUME\n");
+                t.resumes++;
+                t.resume_ns = now;
+                event("the rig is still latched: RESUME sent again (%d of %d)", t.resumes, RESUME_TRIES);
+            }
+        } else if (t.rig_halt_pending && !t.give_pending) {
             char why[120];
             snprintf(why, sizeof(why), "the rig halted the needle itself: %s%s",
                      (t.rig_halt_state & RIG_ST_CUTOUT) ? "its cut-out (QNX silent 150 ms)"

@@ -10,7 +10,10 @@ QNX runs in QEMU on this Mac. rm_force and rm_needle connect out to 10.0.2.2:560
                "# ..." comment lines from the rig are printed here (QNX would ignore them anyway)
   QNX -> rig   every line rm_needle sends (port 5602) goes to the USB port, unchanged
 
-It adds nothing, drops nothing it can deliver and never sends a command of its own. When it is
+It adds nothing, drops nothing it can deliver and never sends a command of its own. Every line
+carries a check (" *XXXX", see puncture_dev.h) that the far end verifies; the bridge does not
+look at it, so a line garbled anywhere on the way, including inside the Uno R3's USB chip, is
+dropped by whichever end receives it. When it is
 not running, or a link breaks, the rig's own cut-out halts the needle within 150 ms: no command
 reaches the Uno, and the Uno stops waiting. When the USB link is down, the bridge closes both QNX
 connections, so QNX learns at once that the rig is gone (both programs reconnect by themselves).
@@ -36,6 +39,23 @@ import time
 import tty
 
 IOSSIOSPEED = 0x80045402  # macOS: set any baud rate (_IOW('T', 2, speed_t)), as pyserial does
+
+
+def strip_noise(line):
+    """Drop junk in front of a line. Opening the port resets the Uno, and bytes caught mid-reset
+    arrive as junk (some of it printable) in front of its first line ("# puncture rig ready").
+    The reset can also cut a sample line short, with the ready line joined on ("F 24890 2490# puncture
+    rig ready"). A sample line never holds "#", so a "#" anywhere starts a comment; otherwise the
+    line is cut at its first "F ". Returns the rest and how many characters went."""
+    i = line.find("#")
+    if i > 0:
+        return line[i:], i
+    if not line or line.startswith(("F ", "#")):
+        return line, 0
+    i = line.find("F ")
+    if i > 0:
+        return line[i:], i
+    return line, 0
 
 
 def find_port():
@@ -83,6 +103,7 @@ class Bridge:
         self.samples_dropped = 0
         self.comments = 0
         self.other_in = 0
+        self.noise_chars = 0
         self.commands_out = 0
         self.last_sample = ""
         self.usb_opens = 0
@@ -148,7 +169,8 @@ class Bridge:
             batch = []
             while b"\n" in buf:
                 raw, buf = buf.split(b"\n", 1)
-                line = raw.decode(errors="replace").strip("\r")
+                line, junk = strip_noise(raw.decode(errors="replace").strip("\r"))
+                self.noise_chars += junk
                 if line.startswith("F "):
                     self.samples_in += 1
                     self.last_sample = line
@@ -324,7 +346,7 @@ def main():
     print("\n--- bridge summary ---")
     print(f"samples from the rig: {b.samples_in}, sent to QNX: {b.samples_out}, dropped (QNX too slow): {b.samples_dropped}")
     print(f"commands from QNX to the rig: {b.commands_out}; rig comments: {b.comments}; other rig lines: {b.other_in}; "
-          f"USB opens: {b.usb_opens}")
+          f"USB opens: {b.usb_opens}; junk characters dropped: {b.noise_chars}")
 
 
 if __name__ == "__main__":
