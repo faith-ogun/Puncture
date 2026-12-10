@@ -6,9 +6,14 @@
 - Body: the problem, how it works, architecture, evidence of QNX use, build and run (SDP 8.0.x, QEMU aarch64 on macOS, Arduino Uno, qcc and the docker-mac container), what this is not
 -->
 
-# Puncture
+<h1 align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="assets/puncture-logo-dark.png">
+    <img src="assets/puncture-logo.png" alt="Puncture" width="440">
+  </picture>
+</h1>
 
-*a needle that knows when to stop*
+<p align="center"><em>a needle that knows when to stop</em></p>
 
 A servo pushes a needle into a layered phantom. QNX 8.0 reads the force as it advances and stops the needle the moment the layer gives. A small AI sets the approach speed; QNX owns the stop, and the stop holds when the AI crashes.
 
