@@ -2,8 +2,11 @@
 """Check the Uno on its own, without QNX: the link, the sensors, and (with --move) the cut-out.
 
     python3 bridge/uno_check.py                 the link and the sensor readings, 10 s
-    python3 bridge/uno_check.py --live          print force and piezo 10 times a second (Ctrl-C ends)
+    python3 bridge/uno_check.py --live          show force, piezo and the stop button 10 times a second
+                                                (Ctrl-C ends); the stop button shows as pressed from its
+                                                first press until the port is next opened
     python3 bridge/uno_check.py --move          also move the servo about 3 mm and test the cut-out
+    python3 bridge/uno_check.py --move --travel 15   the same, moving far enough to see on a bare horn
 
 Stop the bridge first: only one program can hold the port. Opening the port resets the Uno.
 --move drives the servo: take the needle out of the skin, or leave the servo unmounted.
@@ -131,6 +134,9 @@ def main():
     ap.add_argument("--seconds", type=float, default=10.0, help="how long to listen (default 10)")
     ap.add_argument("--live", action="store_true", help="print force and piezo 10 times a second until Ctrl-C")
     ap.add_argument("--move", action="store_true", help="move the servo about 3 mm and test the cut-out")
+    ap.add_argument("--travel", type=float, default=2.5,
+                    help="with --move: how far to move, in mm of needle travel (default 2.5, at most 15); "
+                         "15 turns the servo about 17 degrees, enough to see on a bare horn")
     a = ap.parse_args()
 
     port = a.port or find_port()
@@ -152,14 +158,20 @@ def main():
         problems.append("no ready line")
 
     if a.live:
-        print("force (A0) and piezo (A1), 10 times a second. Press the sensor; tap near the piezo. Ctrl-C ends.")
+        print("Force (A0) and piezo (A1), 10 times a second. Press the force sensor; tap near the piezo;")
+        print("press the stop button. The piezo figure is the highest reading in each tenth of a second,")
+        print("so a quick tap shows. Ctrl-C ends.")
         last = [0.0]
+        piezo_peak = [0]
 
         def show(force, piezo, st):
+            piezo_peak[0] = max(piezo_peak[0], piezo)
             if time.monotonic() - last[0] >= 0.1:
                 last[0] = time.monotonic()
-                bar = "#" * (force * 50 // 1024)
-                print(f"\rforce {force:4d} {bar:<50} piezo {piezo:4d}  ", end="", flush=True)
+                bar = "#" * (force * 40 // 1024)
+                button = "stop button: PRESSED" if st & ST_BUTTON else "stop button: not pressed"
+                print(f"\rforce {force:4d} {bar:<40} piezo {piezo_peak[0]:4d}   {button}  ", end="", flush=True)
+                piezo_peak[0] = 0
         try:
             while True:
                 uno.pump(100, on_sample=show)
@@ -189,11 +201,13 @@ def main():
     print("state:   " + describe(uno.state))
 
     if a.move:
-        print("moving the servo: RESUME, SPEED 50 for 1 s (about 2.5 mm), then only garbled lines")
+        travel = max(0.5, min(a.travel, 15.0))
+        steps = int(round(travel / 2.5 * 50))   # SPEED 50 = 2.5 mm/s; one line every 20 ms
+        print(f"moving the servo: RESUME, SPEED 50 for {steps / 50:.1f} s (about {travel:.1f} mm), then only garbled lines")
         uno.comments.clear()
         uno.until("HOME", lambda st: st & ST_AT_START)
         uno.until("RESUME", lambda st: not st & ST_LATCHED)
-        for _ in range(50):
+        for _ in range(steps):
             uno.send("SPEED", 50)
             uno.pump(20)
         moving = bool(uno.state is not None and uno.state & ST_MOVING)
