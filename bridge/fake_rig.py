@@ -35,6 +35,8 @@ Faults, for testing the guard (send the signal to this process):
 Every event is printed with the needle position, and the summary at exit lists
 each run: where the skin gave, where the needle halted, and the travel between
 them (the overshoot).
+
+sim/rig_sim.py builds the on-screen simulator on this file's physics and protocol.
 """
 
 import argparse
@@ -93,22 +95,28 @@ class Phantom:
         self.pos += self.a.top_speed * speed_pct / 100.0 * dt
         return self.reading()
 
-    def reading(self):
-        a, k = self.a, self.skin
-        depth = self.pos - k["contact"]  # how far past first contact
+    def skin_force(self, depth):
+        """The skin's push, in counts over the resting load, at depth mm past first contact.
+        Marks the puncture when the skin gives. (sim/rig_sim.py adds other kinds of skin.)"""
+        k = self.skin
         if depth <= 0:
-            force = a.baseline
-        elif not self.punctured:
+            return 0.0
+        if not self.punctured:
             # Skin stretching: force rises with depth, a little faster near the end.
             frac = min(depth / k["stretch"], 1.0)
-            force = a.baseline + k["peak"] * (0.6 * frac + 0.4 * frac * frac)
+            force = k["peak"] * (0.6 * frac + 0.4 * frac * frac)
             if depth >= k["stretch"]:
                 self.punctured = True
                 self.puncture_pos = self.pos
                 self.click_left = 15  # ms of piezo click
-        else:
-            # After the skin gives: only friction on the shaft.
-            force = a.baseline + k["friction"]
+            return force
+        # After the skin gives: only friction on the shaft.
+        return k["friction"]
+
+    def reading(self):
+        a, k = self.a, self.skin
+        depth = self.pos - k["contact"]  # how far past first contact
+        force = a.baseline + self.skin_force(depth)
         # The base plate: the tip (or the skin pushed ahead of it) meets it.
         plate = k["contact"] + a.plate_mm
         if self.pos >= plate:
@@ -125,10 +133,12 @@ class Phantom:
 
 
 class Rig:
+    phantom_class = Phantom  # sim/rig_sim.py puts its own skins in
+
     def __init__(self, a):
         self.a = a
         self.lock = threading.Lock()
-        self.ph = Phantom(a)
+        self.ph = self.phantom_class(a)
         self.speed = 0
         self.latched = True  # starts halted, like the Arduino after power-up
         self.cut_out = False
@@ -217,38 +227,62 @@ class Rig:
             "halted_by": self.halted_by, "peak": ph.peak_force,
         }
 
+    def varied_skin(self):
+        a, r = self.a, self.rng
+        return {
+            "contact": a.contact_mm + r.uniform(-1.0, 1.0),
+            "stretch": a.break_mm * r.uniform(0.6, 1.4),
+            "peak": a.peak * r.uniform(0.4, 1.4),
+            "friction": a.friction * r.uniform(0.5, 1.5),
+        }
+
+    def next_skin(self):
+        """The skin for the next run (after HOME)."""
+        a = self.a
+        if a.vary:
+            return self.varied_skin()
+        return {"contact": a.contact_mm, "stretch": a.break_mm, "peak": a.peak, "friction": a.friction}
+
     # Called with the lock held.
     def new_run(self):
         rec = self.run_record()
         self.runs.append(rec)
         a = self.a
-        skin = {"contact": a.contact_mm, "stretch": a.break_mm, "peak": a.peak, "friction": a.friction}
-        if a.vary:
-            r = self.rng
-            skin = {
-                "contact": a.contact_mm + r.uniform(-1.0, 1.0),
-                "stretch": a.break_mm * r.uniform(0.6, 1.4),
-                "peak": a.peak * r.uniform(0.4, 1.4),
-                "friction": a.friction * r.uniform(0.5, 1.5),
-            }
+        skin = self.next_skin()
         unplugged = self.ph.unplugged
-        self.ph = Phantom(a, skin)
+        self.ph = self.phantom_class(a, skin)
         self.ph.unplugged = unplugged
         self.run_no += 1
         self.halted_by = None
         self.stop_after_puncture = None
-        self.log(f"HOME: needle raised, fresh skin; run {self.run_no} "
-                 f"(touches at {skin['contact']:.2f} mm, gives after {skin['stretch']:.2f} mm, rise {skin['peak']:.0f})")
+        self.log(f"HOME: needle raised, fresh skin; run {self.run_no} ({self.describe_skin(skin)})")
+
+    def describe_skin(self, skin):
+        return f"touches at {skin['contact']:.2f} mm, gives after {skin['stretch']:.2f} mm, rise {skin['peak']:.0f}"
+
+    # The faults (SIGUSR1 and SIGUSR2 below; buttons on the simulator's page).
+    def toggle_unplug(self):
+        with self.lock:
+            self.ph.unplugged = not self.ph.unplugged
+            self.log("FAULT: force sensor unplugged" if self.ph.unplugged else "force sensor plugged back in")
+
+    def toggle_pause(self):
+        self.force_paused = not self.force_paused
+        self.log("FAULT: force samples paused" if self.force_paused else "force samples resumed")
 
     def state_bits(self):
         return ((1 if self.latched else 0) | (2 if self.cut_out else 0) | (4 if self.speed > 0 else 0)
                 | (16 if self.ph.pos <= 0.0 else 0))
 
+    def quiet_too_long(self, now):
+        """The cut-out's test: no command line for 150 ms, or the command link down."""
+        return self.last_line is None or now - self.last_line > CUTOUT_S or not self.needle_connected
+
     def tick(self, dt):
         """Advance the simulation by dt seconds; return one sample line's values."""
         with self.lock:
             now = time.monotonic()
-            if self.speed > 0 and (self.last_line is None or now - self.last_line > CUTOUT_S or not self.needle_connected):
+            if self.speed > 0 and self.quiet_too_long(now):
                 self.cut_out = True
                 self.cutouts += 1
                 self.halt("CUT-OUT: QNX silent for 150 ms")
@@ -418,8 +452,9 @@ def serial_link(rig, a, stop, master):
                 rig.log(f"bad line {line!r}")
 
 
-def main():
-    p = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+def build_parser(description=None):
+    """The fake rig's options; sim/rig_sim.py adds its own to the same set."""
+    p = argparse.ArgumentParser(description=description or __doc__.splitlines()[0])
     p.add_argument("--bind", default="127.0.0.1")
     p.add_argument("--force-port", type=int, default=5601)
     p.add_argument("--needle-port", type=int, default=5602)
@@ -439,31 +474,20 @@ def main():
     p.add_argument("--status", type=float, default=0.0, help="print a status line every N seconds (0 = off)")
     p.add_argument("--serial", action="store_true",
                    help="play the Uno on a pseudo-terminal instead of TCP (for testing bridge/bridge.py)")
-    a = p.parse_args()
-    if a.seed is not None:
-        random.seed(a.seed)
+    return p
 
-    rig = Rig(a)
-    stop = threading.Event()
-    signal.signal(signal.SIGINT, lambda *_: stop.set())
-    signal.signal(signal.SIGTERM, lambda *_: stop.set())
 
-    def toggle_unplug(*_):
-        with rig.lock:
-            rig.ph.unplugged = not rig.ph.unplugged
-            rig.log("FAULT: force sensor unplugged" if rig.ph.unplugged else "force sensor plugged back in")
-
-    def toggle_pause(*_):
-        rig.force_paused = not rig.force_paused
-        rig.log("FAULT: force samples paused" if rig.force_paused else "force samples resumed")
-
-    signal.signal(signal.SIGUSR1, toggle_unplug)
-    signal.signal(signal.SIGUSR2, toggle_pause)
+def start_threads(rig, a, stop):
+    """Start the simulation and its link to QNX: the two TCP ports, or with --serial the
+    pseudo-terminal. Returns the threads and, with --serial, the port's path."""
     threads = [threading.Thread(target=sim_loop, args=(rig, a, stop), daemon=True)]
+    port = None
     if a.serial:
         master, slave = os.openpty()
         tty.setraw(slave)  # no echo or line editing, like a real serial port; kept open so the port lives
+        rig.pty = (master, slave)
         rig.force_connected = rig.needle_connected = True
+        port = os.ttyname(slave)
         threads.append(threading.Thread(target=serial_link, args=(rig, a, stop, master), daemon=True))
     else:
         threads += [
@@ -472,23 +496,13 @@ def main():
         ]
     for t in threads:
         t.start()
-    if a.serial:
-        rig.log(f"fake Uno on serial port {os.ttyname(slave)}")
-    else:
-        rig.log(f"fake rig listening on {a.bind}:{a.force_port} (force) and {a.bind}:{a.needle_port} (needle)")
-    last_status = time.monotonic()
-    while not stop.is_set():
-        time.sleep(0.1)
-        if a.status and time.monotonic() - last_status >= a.status:
-            last_status = time.monotonic()
-            with rig.lock:
-                rig.log(f"status speed={rig.speed} latched={rig.latched} lines_in={rig.lines_in} samples_out={rig.samples_out}")
-    for t in threads:
-        t.join(timeout=1.0)
+    return threads, port
 
+
+def print_summary(rig, a, title="fake rig summary"):
     with rig.lock:
         runs = rig.runs + ([rig.run_record()] if rig.ph.pos > 0 else [])
-    print("\n--- fake rig summary ---")
+    print(f"\n--- {title} ---")
     print(f"samples sent: {rig.samples_out}, command lines received: {rig.lines_in}, cut-outs: {rig.cutouts}")
     gave = halted_after = missed = 0
     worst = 0.0
@@ -505,6 +519,35 @@ def main():
               f"past the give by {r['halted_by']}{'; MISSED STOP' if r['missed'] else ''}")
     print(f"runs {len(runs)}: the skin gave in {gave}; missed stops (past {a.nogo_mm:.1f} mm) {missed}; "
           f"furthest travel past a give {worst:.3f} mm")
+
+
+def main():
+    a = build_parser().parse_args()
+    if a.seed is not None:
+        random.seed(a.seed)
+
+    rig = Rig(a)
+    stop = threading.Event()
+    signal.signal(signal.SIGINT, lambda *_: stop.set())
+    signal.signal(signal.SIGTERM, lambda *_: stop.set())
+    signal.signal(signal.SIGUSR1, lambda *_: rig.toggle_unplug())
+    signal.signal(signal.SIGUSR2, lambda *_: rig.toggle_pause())
+    threads, port = start_threads(rig, a, stop)
+    if a.serial:
+        rig.log(f"fake Uno on serial port {port}")
+    else:
+        rig.log(f"fake rig listening on {a.bind}:{a.force_port} (force) and {a.bind}:{a.needle_port} (needle)")
+    last_status = time.monotonic()
+    while not stop.is_set():
+        time.sleep(0.1)
+        if a.status and time.monotonic() - last_status >= a.status:
+            last_status = time.monotonic()
+            with rig.lock:
+                rig.log(f"status speed={rig.speed} latched={rig.latched} lines_in={rig.lines_in} samples_out={rig.samples_out}")
+    for t in threads:
+        t.join(timeout=1.0)
+
+    print_summary(rig, a)
     return 0
 
 

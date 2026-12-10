@@ -1,0 +1,324 @@
+#!/usr/bin/env python3
+"""A test stand-in for QNX's side of the rig link, for testing the simulator without QEMU.
+
+    python3 sim/qnx_standin.py [--runs 3] [--force-port 5601] [--needle-port 5602]
+
+It is not Puncture's guard and makes no decision for the real rig. On QNX the guard
+(qnx/guard), rm_force, rm_needle and the AI planner do this work; this file only speaks
+the same line protocol (qnx/include/puncture_dev.h) so the simulator, the fake rig and
+the bridge can be tested on a Mac with no QNX running. It connects out to the force and
+needle ports, as rm_force and rm_needle do from inside QEMU, and for each run:
+
+  HOME, waits for the needle at its start, measures the resting load over 256 samples;
+  RESUME (again every 100 ms, up to 5 times, while the rig stays latched);
+  restates its command every 20 ms (STOP while latched, SPEED n while running), as rm_needle does;
+  asks 80% in free air, 40% once touching, 10% once the force falls from its peak (a fixed
+  rule in place of the AI planner);
+  holds still while the force data is stale (25 ms) or below the resting load (unplugged);
+  STOPs on: the give (a copy of qnx/guard/detector.c's rule: a rise of 80 counts, then a
+  fall of 35% of it within 40 ms), the force limit (950), about 10 mm pressed without a
+  give, 20 s without a stop, or the rig halting the needle itself.
+
+Standard library only.
+"""
+
+import argparse
+import collections
+import os
+import socket
+import sys
+import threading
+import time
+
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "bridge"))
+from fake_rig import checked, with_check  # noqa: E402
+
+ST_LATCHED, ST_CUTOUT, ST_MOVING, ST_BUTTON, ST_AT_START = 1, 2, 4, 8, 16
+
+
+class Detector:
+    """The give rule of qnx/guard/detector.c, on the rig's own clock."""
+
+    def __init__(self, baseline, smooth_n=8, contact_delta=25.0, min_rise=80.0, drop_frac=0.35, window_ms=40):
+        self.baseline = baseline
+        self.smooth_n, self.contact_delta, self.min_rise = smooth_n, contact_delta, min_rise
+        self.drop_frac, self.window_ms = drop_frac, window_ms
+        self.ring = collections.deque(maxlen=smooth_n)
+        self.win = collections.deque()  # (rig_ms, smoothed), highest first
+        self.smoothed = self.peak = baseline
+        self.touching = self.gave = False
+
+    def feed(self, rig_ms, force):
+        """Returns "contact", "give" or None."""
+        self.ring.append(force)
+        s = sum(self.ring) / len(self.ring)
+        self.smoothed = s
+        self.peak = max(self.peak, s)
+        while self.win and self.win[-1][1] <= s:
+            self.win.pop()
+        self.win.append((rig_ms, s))
+        while len(self.win) > 1 and ((rig_ms - self.win[0][0]) & 0xFFFFFFFF) > self.window_ms:
+            self.win.popleft()
+        top = self.win[0][1]
+        if not self.touching and s >= self.baseline + self.contact_delta:
+            self.touching = True
+            return "contact"
+        if self.touching and not self.gave:
+            rise = top - self.baseline
+            if rise >= self.min_rise and top - s >= self.drop_frac * rise:
+                self.gave = True
+                return "give"
+        return None
+
+
+class StandIn:
+    def __init__(self, host="127.0.0.1", force_port=5601, needle_port=5602, air=80, fast=40, slow=10, cap=40,
+                 force_limit=950, press_mm=10.0, top_mm_s=5.0, run_s=20.0, stop_on_give=True, log=None):
+        self.host, self.force_port, self.needle_port = host, force_port, needle_port
+        self.air, self.fast, self.slow, self.cap = air, fast, slow, cap
+        self.force_limit, self.press_limit, self.top_mm_s, self.run_s = force_limit, press_mm, top_mm_s, run_s
+        self.stop_on_give = stop_on_give
+        self.say = log or (lambda text: print(f"stand-in: {text}", flush=True))
+        self.lock = threading.Lock()
+        self.inbox = collections.deque()             # samples not yet judged: (rig_ms, force, state)
+        self.recent = collections.deque(maxlen=256)  # the newest forces, for the resting load
+        self.latest = None                           # (arrival, state) of the newest sample
+        self.bad_lines = 0
+        self.seq = 0
+        self.latched = True
+        self.speed = 0
+        self.last_send = 0.0
+        self.stopping = threading.Event()
+        self.link_lost = False
+        self.force_sock = self.needle_sock = None
+
+    # ---- the link ----
+    def connect(self, timeout=10.0):
+        end = time.monotonic() + timeout
+        for name in ("force", "needle"):
+            port = self.force_port if name == "force" else self.needle_port
+            while True:
+                try:
+                    s = socket.create_connection((self.host, port), timeout=1.0)
+                    break
+                except OSError:
+                    if time.monotonic() > end:
+                        raise
+                    time.sleep(0.2)
+            s.setsockopt(socket.IPPROTO_TCP, socket.TCP_NODELAY, 1)
+            setattr(self, f"{name}_sock", s)
+        self.force_sock.settimeout(0.2)
+        threading.Thread(target=self._reader, daemon=True).start()
+        threading.Thread(target=self._heartbeat, daemon=True).start()
+        self.send("STOP")
+
+    def close(self):
+        self.stopping.set()
+        for s in (self.force_sock, self.needle_sock):
+            if s:
+                try:
+                    s.close()
+                except OSError:
+                    pass
+
+    def _reader(self):
+        try:
+            self._read_lines()
+        finally:
+            self.link_lost = True
+
+    def _read_lines(self):
+        buf = b""
+        while not self.stopping.is_set():
+            try:
+                data = self.force_sock.recv(65536)
+            except socket.timeout:
+                continue
+            except OSError:
+                break
+            if not data:
+                break
+            buf += data
+            now = time.monotonic()
+            while b"\n" in buf:
+                raw, buf = buf.split(b"\n", 1)
+                line = raw.decode(errors="replace").rstrip("\r")
+                if not line or line.startswith("#"):
+                    continue
+                text = checked(line)
+                parts = text.split() if text else []
+                if len(parts) != 6 or parts[0] != "F":
+                    self.bad_lines += 1
+                    continue
+                _, rig_ms, force, _, st = (int(x) for x in parts[1:])
+                with self.lock:
+                    self.inbox.append((rig_ms, force, st))
+                    self.recent.append(force)
+                    self.latest = (now, st)
+
+    def send(self, cmd, arg=0):
+        with self.lock:
+            line = with_check(f"N {self.seq} {cmd} {arg}")
+            self.seq += 1
+            self.last_send = time.monotonic()
+            if cmd == "STOP":
+                self.latched, self.speed = True, 0
+            elif cmd == "RESUME":
+                self.latched, self.speed = False, 0
+            elif cmd == "SPEED":
+                self.speed = arg
+        try:
+            self.needle_sock.sendall(line.encode())
+        except OSError:
+            pass
+
+    def _heartbeat(self):
+        while not self.stopping.is_set():
+            time.sleep(0.005)
+            if time.monotonic() - self.last_send >= 0.020:
+                with self.lock:
+                    latched, speed = self.latched, self.speed
+                if latched:
+                    self.send("STOP")
+                else:
+                    self.send("SPEED", speed)
+
+    # ---- one run ----
+    def home(self):
+        """HOME until the rig reports the needle at its start; returns the resting load."""
+        for _ in range(20):
+            if self.link_lost:
+                break
+            self.send("HOME")
+            time.sleep(0.15)
+            if self.latest and self.latest[1] & ST_AT_START:
+                break
+        time.sleep(0.35)
+        with self.lock:
+            recent = list(self.recent)
+        return sum(recent) / len(recent) if recent else 0.0
+
+    def run_once(self):
+        """One run, from HOME to the stop. Returns what stopped it and a few figures."""
+        baseline = self.home()
+        det = Detector(baseline)
+        with self.lock:
+            self.inbox.clear()
+        self.send("RESUME")
+        t_start = t_resume = last_t = time.monotonic()
+        resumes, holds, held, running_seen, low, press = 1, 0, False, False, 0, 0.0
+        result = None
+        while result is None:
+            time.sleep(0.001)
+            now = time.monotonic()
+            if self.link_lost:
+                result = "link to the rig lost"
+                break
+            with self.lock:
+                fresh = list(self.inbox)
+                self.inbox.clear()
+                latest = self.latest
+            give = limit = False
+            halt_state = None
+            for rig_ms, force, st in fresh:
+                ev = det.feed(rig_ms, force)
+                if ev == "contact":
+                    self.say(f"contact at force {det.smoothed:.0f} (resting {baseline:.0f})")
+                elif ev == "give":
+                    give = True
+                if force >= self.force_limit:
+                    limit = True
+                low = low + 1 if baseline > 40 and force < baseline - 40 else 0
+                if not st & ST_LATCHED:
+                    running_seen = True
+                elif running_seen and halt_state is None:
+                    halt_state = st
+            stale = latest is None or now - latest[0] > 0.025
+            if det.touching and self.speed > 0 and not self.latched:
+                press += self.speed / 100.0 * self.top_mm_s * (now - last_t)
+            last_t = now
+            st = latest[1] if latest else 0
+            if not running_seen and st & ST_LATCHED and not stale and now - t_resume > 0.1:
+                # The RESUME was lost on the way, or the rig's stop button holds it.
+                if st & ST_BUTTON or resumes >= 5:
+                    result = "rig did not start"
+                else:
+                    self.send("RESUME")
+                    resumes += 1
+                    t_resume = now
+                continue
+            if halt_state is not None and not give:
+                why = "cut-out" if halt_state & ST_CUTOUT else "stop button" if halt_state & ST_BUTTON else "latched"
+                result = f"rig halted it ({why})"
+            elif give and self.stop_on_give:
+                result = "sensor fault" if low > 0 else "the skin gave"
+            elif limit:
+                result = "force limit"
+            elif press > self.press_limit:
+                result = "pressed too deep"
+            elif now - t_start > self.run_s:
+                result = "run too long"
+            elif stale or low >= 3:
+                if not held:
+                    holds += 1
+                    self.say("HOLD: " + ("force data stale" if stale else "force below the resting load"))
+                held = True
+                if self.speed != 0:
+                    self.send("SPEED", 0)
+            else:
+                if held:
+                    self.say("fault cleared: advancing")
+                held = False
+                if not det.touching:
+                    want = self.air
+                elif det.peak - det.smoothed >= max(0.05 * (det.peak - baseline), 10.0):
+                    want = self.slow  # the force is falling from its peak: never a reason to go faster
+                else:
+                    want = self.fast
+                if det.touching:
+                    want = min(want, self.cap)
+                if want != self.speed:
+                    self.send("SPEED", want)
+        self.send("STOP")
+        return {"reason": result, "baseline": baseline, "peak": det.peak, "press_mm": press, "holds": holds,
+                "resumes": resumes, "bad_lines": self.bad_lines}
+
+
+def main():
+    p = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    p.add_argument("--host", default="127.0.0.1")
+    p.add_argument("--force-port", type=int, default=5601)
+    p.add_argument("--needle-port", type=int, default=5602)
+    p.add_argument("--runs", type=int, default=3, help="runs in a row (0 = until Ctrl-C)")
+    p.add_argument("--gap", type=float, default=1.0, help="seconds between runs")
+    a = p.parse_args()
+    q = StandIn(a.host, a.force_port, a.needle_port)
+    try:
+        q.connect()
+    except OSError as e:
+        print(f"stand-in: cannot reach the rig on {a.host}:{a.force_port}/{a.needle_port}: {e}")
+        return 2
+    q.say(f"linked to {a.host}:{a.force_port} (force) and {a.host}:{a.needle_port} (needle)")
+    counts = collections.Counter()
+    n = 0
+    try:
+        while a.runs == 0 or n < a.runs:
+            n += 1
+            r = q.run_once()
+            counts[r["reason"]] += 1
+            if q.link_lost:
+                q.say("the rig closed the link; stopping")
+                break
+            q.say(f"run {n}: {r['reason']}; resting {r['baseline']:.0f}, peak {r['peak']:.0f}, "
+                  f"pressed about {r['press_mm']:.1f} mm, {r['holds']} hold(s)")
+            time.sleep(a.gap)
+    except KeyboardInterrupt:
+        pass
+    q.send("STOP")
+    q.say(f"{n} runs: " + ", ".join(f"{k} {v}" for k, v in counts.most_common()))
+    q.close()
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())
