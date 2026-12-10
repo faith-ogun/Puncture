@@ -168,12 +168,15 @@ def main():
         uno.close()
         return 0
 
-    n0, f0 = uno.ok, len(uno.force)
+    # Count from here: lines left over from before the reset arrive first, and the reset
+    # itself restarts the sequence, so neither is a fault in the link.
+    n0, f0, bad0, gaps0 = uno.ok, len(uno.force), uno.failed, uno.gaps
     t_listen = time.monotonic()
     uno.pump(a.seconds * 1000.0)
     secs = time.monotonic() - t_listen
     rate = (uno.ok - n0) / secs
-    print(f"samples: {uno.ok - n0} in {secs:.1f} s ({rate:.0f} a second); check failed: {uno.failed}; gaps: {uno.gaps}")
+    print(f"samples: {uno.ok - n0} in {secs:.1f} s ({rate:.0f} a second); "
+          f"check failed: {uno.failed - bad0}; gaps: {uno.gaps - gaps0}")
     if not 950 <= rate <= 1050:
         problems.append(f"sample rate {rate:.0f} a second")
     force, piezo = uno.force[f0:], uno.piezo[f0:]
