@@ -57,7 +57,7 @@
 // The needle drive
 #define SERVO_PIN        9
 #define SERVO_START_US   1500       // pulse width with the needle raised; set on the rig
-#define SERVO_DIR        (+1)       // +1 or -1: the direction that lowers the needle; set on the rig
+#define SERVO_DIR        (-1)       // +1 or -1: the direction that lowers the needle; -1 on the built rig (10 Dec: +1 turned the horn away from the hoop)
 #define SERVO_MIN_US     700
 #define SERVO_MAX_US     2300
 #define US_PER_DEG       10.3f      // the Servo library maps 544..2400 us onto 0..180 degrees
