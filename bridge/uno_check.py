@@ -168,11 +168,11 @@ def main():
             piezo_peak[0] = max(piezo_peak[0], piezo)
             if time.monotonic() - last[0] >= 0.1:
                 last[0] = time.monotonic()
-                # Kept under 60 characters so it never wraps in a narrow terminal: a wrapped line
-                # cannot be rewritten in place, and the piezo and button figures fall off the end.
-                bar = "#" * (force * 16 // 1024)
+                # Kept to 44 characters so it never wraps, even in the app's narrow Terminal panel:
+                # a wrapped line cannot be rewritten in place, and the end of it is lost.
+                bar = "#" * (force * 10 // 1024)
                 button = "PRESSED" if st & ST_BUTTON else "-"
-                print(f"\rforce {force:4d} {bar:<16}  piezo {piezo_peak[0]:4d}  stop {button:<7} ", end="", flush=True)
+                print(f"\rforce {force:4d} {bar:<10} piezo {piezo_peak[0]:4d} stop {button:<7}", end="", flush=True)
                 piezo_peak[0] = 0
         try:
             while True:
