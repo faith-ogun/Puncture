@@ -81,11 +81,11 @@
 #define SERVO_START_US   1500       // the start until one is saved on the Uno (ZERO, from rig_setup.py)
 #define SERVO_DIR        (-1)       // +1 or -1: the direction that lowers the needle; -1 on the built rig (10 Dec: +1 turned the horn away from the hoop)
 #define SERVO_MIN_US     700
-#define SERVO_MAX_US     2300
+#define SERVO_MAX_US     2400
 #define US_PER_DEG       10.3f      // the Servo library maps 544..2400 us onto 0..180 degrees
 #define ARM_MM           50.0f      // shaft to needle tip, horizontally; set on the rig
 #define TOP_MM_S         5.0f       // SPEED 100 = 5 mm/s, as the guard and the fake rig assume
-#define TRAVEL_LIMIT_MM  20.0f      // the rig's own backstop on travel from the start
+#define TRAVEL_LIMIT_MM  80.0f      // the rig's own backstop on travel from the start
 #define HOME_MM_S        8.0f       // HOME raises the needle this fast (20 mm takes 2.5 s, inside the guard's ARM wait)
 #define ZERO_MAX_TENTHS  300        // ZERO sets the start at most 30.0 mm above the needle
 #define START_MAGIC      0x5053     // marks a saved start in EEPROM

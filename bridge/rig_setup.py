@@ -61,7 +61,7 @@ WIDTH = 44
 ST_LATCHED, ST_CUTOUT, ST_MOVING, ST_BUTTON, ST_AT_START, ST_RISING = 1, 2, 4, 8, 16, 32
 TOP_MM_S = 5.0           # SPEED 100, as in the sketch
 HOME_MM_S = 8.0          # HOME's rise, as in the sketch
-TRAVEL_LIMIT_MM = 20.0   # the sketch's own limit on travel from the start
+TRAVEL_LIMIT_MM = 80.0   # the sketch's own limit on travel from the start
 SMOOTH = 9               # samples in push's force smoothing
 
 HALT_RE = re.compile(r"halt: (.*) at (\d+)\.(\d) mm")
@@ -666,12 +666,12 @@ def check_args(a):
         return "--speed takes 1 to 100 (20 is 1 mm/s)."
     if a.cmd == "find":
         if not 0 < a.max <= TRAVEL_LIMIT_MM:
-            return "--max takes more than 0 and at most 20 mm."
+            return "--max takes more than 0 and at most 80 mm."
         if not 0 <= a.above <= 30:
             return "--above takes 0 to 30 mm."
     if a.cmd == "push":
         if not 0 < a.depth <= TRAVEL_LIMIT_MM:
-            return "--depth takes more than 0 and at most 20 mm."
+            return "--depth takes more than 0 and at most 80 mm."
         if not 0 <= a.hold <= 30:
             return "--hold takes 0 to 30 s."
     if a.cmd == "nudge":
