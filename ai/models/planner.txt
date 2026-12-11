@@ -1,11 +1,11 @@
-runs used: 58 (44 to train, 14 held out); steps: 12157 to train, 4544 held out
-network: 9 inputs, 16 hidden units, 1 output; 177 numbers
-give depth in these runs: 1.68 to 3.91 mm of press (median 2.75)
-mean error, training runs: 0.557 mm
-mean error, held-out runs: 0.543 mm; within 1 mm of the give: 0.246 mm
-press depth alone (give assumed at the median, 2.72 mm), held-out runs: 0.297 mm; within 1 mm of the give: 0.277 mm
-held-out steps where the give came sooner than predicted: 9% (aimed at 10%)
-held-out steps within 1 mm of the give where the network said 0.3 mm or more too far: 48 of 1622
-C planner code vs numpy on the held-out steps: largest difference 4.08e-06 mm
-replay, network, on the 14 held-out runs, 40% down to 10% between 1.2 and 0.4 mm: speed at the give 15% or less in 14 of 14 (highest 10%); contact to give median 3.19 s (steady 10%: 5.54 s, steady 30%: 1.85 s)
-replay, press depth alone, on the 14 held-out runs, 40% down to 10% between 1.2 and 0.4 mm: speed at the give 15% or less in 14 of 14 (highest 10%); contact to give median 3.56 s (steady 10%: 5.54 s, steady 30%: 1.85 s)
+runs used: 60 (45 to train, 15 held out); steps: 78440 to train (with 3 nearer targets each), 6981 held out
+network: 10 inputs, 16 hidden units, 1 output; 193 numbers
+target depth in these runs: 5.00 to 5.00 mm past contact; force rise there 202 to 472 counts (median 341)
+mean error at the target, training runs: 17.9 counts
+mean error at the target, held-out runs: 18.9 counts; with 3 mm or more to go 36.5; 1 to 3 mm 8.8; under 1 mm 4.0
+depth alone (the rival), held-out runs: 22.5 counts; with 3 mm or more to go 45.5; 1 to 3 mm 9.1; under 1 mm 3.7; at or below it 85%
+held-out steps where the force at the target came out at or below the prediction: 92% (aimed at 90%)
+C planner code vs numpy on the held-out steps: largest difference 6.73e-07 (log ratio)
+replay of the planner on the 15 held-out runs (40% to 10%, by depth over the last 1.2 mm, by force between 70% and 90% of a 600 ceiling): speed at the target 10% in 15 of 15; slowed by the force prediction (under 40% before the last 1.2 mm) in 7; contact to target median 3.44 s (steady 10%: 10.00 s)
+rig push 2026-12-11_190103_push.csv: force at 5 mm past contact 314; network's mean error (counts): whole press 54, first 2 mm 107, 2 to 4 mm 22, last 1 mm 11; at contact it predicted 421; actual at or below the prediction in 100% of steps (aimed at 90%); depth alone (the rival) 87 over the whole press, 14 in the last 1 mm
+rig push 2026-12-11_190321_push.csv: force at 5 mm past contact 334; network's mean error (counts): whole press 83, first 2 mm 161, 2 to 4 mm 41, last 1 mm 11; at contact it predicted 361; actual at or below the prediction in 92% of steps (aimed at 90%); depth alone (the rival) 43 over the whole press, 7 in the last 1 mm

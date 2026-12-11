@@ -1,6 +1,10 @@
 /*
  * puncture_guard.h - messages to and from the guard.
  *
+ * The guard finds the skin by touch and stops the needle at a set depth past that contact point,
+ * or earlier on its force ceiling, an obstruction or a lost signal (guard/rules.h), whatever the
+ * planner asks.
+ *
  * The guard registers the name "puncture_guard" (name_attach). A client opens
  * it with name_open() and talks to it with MsgSend(): it sends a guard_msg_t
  * and gets a guard_status_t back.
@@ -42,20 +46,23 @@ enum guard_state {
 #define GUARD_HOLD_FORCE_STALE  0x01u  /* no fresh force sample */
 #define GUARD_HOLD_FORCE_LINK   0x02u  /* /dev/force has lost the rig */
 #define GUARD_HOLD_PLANNER      0x04u  /* no proposal from the planner */
-#define GUARD_HOLD_SENSOR_LOW   0x08u  /* force below the resting load: sensor unplugged? */
+#define GUARD_HOLD_SENSOR_LOW   0x08u  /* force below the resting load: sensor unplugged? (only with a
+                                          resting load above guard -l; the 1 kOhm rig rests at 0) */
 #define GUARD_HOLD_NEEDLE_LINK  0x10u  /* /dev/needle has lost the rig */
 
-/* Why the last run stopped. */
+/* Why the last run stopped. The numbers are kept from before 11 Dec 2026 (the trace's stop
+ * column holds them), so obstruction is added at the end. guard/rules.h explains the rules. */
 enum guard_stop {
     GUARD_STOP_NONE = 0,
-    GUARD_STOP_GIVE,       /* the detector saw the skin give */
-    GUARD_STOP_LIMIT,      /* the force reached the hard limit */
-    GUARD_STOP_SENSOR,     /* a fall that took the reading below the resting load */
+    GUARD_STOP_GIVE,       /* the give detector saw a layer give (a stop only with guard -g) */
+    GUARD_STOP_LIMIT,      /* force ceiling: a reading reached the guard's limit */
+    GUARD_STOP_LOST,       /* signal lost after contact: the needle came out, or the sensor failed */
     GUARD_STOP_OPERATOR,   /* STOP from the operator */
-    GUARD_STOP_TIMEOUT,    /* the run went on too long without a give */
+    GUARD_STOP_TIMEOUT,    /* the run went on too long */
     GUARD_STOP_PAUSED,     /* the guard itself was paused too long to trust the run */
-    GUARD_STOP_DEPTH,      /* pressed further than allowed without a give */
+    GUARD_STOP_TARGET,     /* target depth reached: the normal end of a run */
     GUARD_STOP_RIG,        /* the rig halted the needle itself (cut-out or stop button) */
+    GUARD_STOP_OBSTRUCT,   /* obstruction: the force climbed faster than tissue does */
     GUARD_STOP_KINDS
 };
 
@@ -64,7 +71,7 @@ typedef struct {
     uint16_t cmd;    /* enum guard_cmd */
     int32_t  arg;    /* PROPOSE: speed 0..100 */
     int32_t  note;   /* PROPOSE: the planner's own note, kept in the trace (the AI's
-                      * predicted distance to the give, in micrometres); -1 = none */
+                      * predicted force at the target depth, in counts); -1 = none */
 } guard_msg_t;
 
 typedef struct {
@@ -73,7 +80,7 @@ typedef struct {
     uint32_t hold;           /* GUARD_HOLD_* bits while holding */
     uint32_t last_stop;      /* enum guard_stop for the last run */
     uint32_t run;            /* runs armed since the guard started */
-    uint32_t contact;        /* 1 once the needle presses in this run */
+    uint32_t contact;        /* 1 once the needle touches the skin in this run */
     int32_t  speed;          /* speed the guard is commanding */
     int32_t  proposal;       /* the planner's last proposal */
     int32_t  force;          /* newest raw force sample */
@@ -83,8 +90,14 @@ typedef struct {
     float    give_from;      /* last give: the window's highest point... */
     float    give_to;        /* ...and the force when the fall was seen */
     uint32_t give_after_contact_ms;  /* last give: rig ms from contact to give */
-    uint32_t stops_give, stops_limit, stops_sensor, stops_operator, stops_timeout, stops_paused, stops_depth, stops_rig;
-    float    press_mm;       /* estimated travel since contact, from the speeds the guard sent */
+    uint32_t stops_give, stops_limit, stops_lost, stops_operator, stops_timeout, stops_paused, stops_target, stops_rig;
+    uint32_t stops_obstruct;
+    float    press_mm;       /* depth past contact: the guard's estimate of travel since contact,
+                              * from the speeds it sent */
+    float    target_mm;      /* the target depth past contact (guard -D) */
+    int32_t  force_limit;    /* the force ceiling, counts (guard -L) */
+    float    slope;          /* newest obstruction slope: counts per mm over the window (guard -W) */
+    float    contact_force;  /* smoothed force when contact was seen in this run */
     uint32_t holds;          /* times the guard entered HOLD */
     uint64_t ticks;          /* timer ticks handled */
     uint64_t late_ticks;     /* ticks that came more than 1.5 periods after the last */

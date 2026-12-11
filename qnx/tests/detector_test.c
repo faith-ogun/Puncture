@@ -1,13 +1,15 @@
 /*
- * detector_test.c - tests for the puncture detector, run on the Mac:
+ * detector_test.c - tests for the detector (guard/detector.c), run on the Mac:
  *
  *     make -C qnx host-test
  *
- * Force curves are simulated with the same model as bridge/fake_rig.py: the
- * force stays at the resting load until the needle touches, rises as the skin
- * stretches, and falls to the shaft's friction when the skin gives. Each case
- * checks that the detector never fires before the give, always fires after
- * it, and how many ms of rig time it needs.
+ * The detector smooths the force, finds contact and can find a give. The 3 mm practice skin
+ * never gives, so the guard runs with the give off and stops on depth (guard/rules.h); the give
+ * is kept for a layer that does give, and these cases test it on simulated force curves that
+ * rise, peak and fall to the shaft's friction when the layer gives. Each case checks that the
+ * detector never fires before the give, always fires after it, and how many ms of rig time it
+ * needs. tests/rules_test.c tests the guard's own stop rules, and the give's gate, on curves
+ * like the rig's and on the rig's own recordings.
  */
 #include <math.h>
 #include <stdint.h>
@@ -254,8 +256,8 @@ int main(void)
     }
 
     /* 8. The sensor unplugged mid-press reads zero: the detector sees a fall.
-     *    The guard tells this apart (the reading drops below the resting
-     *    load, which a give never does) and stops either way. */
+     *    The guard's own rule for that is the signal lost (rules.h), and it
+     *    stops either way. */
     {
         detector_t d;
         detector_reset(&d, &p, 80.0f);
@@ -264,8 +266,23 @@ int main(void)
             double f = ms < 500 ? 80.0 + 300.0 * ms / 500.0 : 0.0;
             fired = detector_feed(&d, ms, clampi(f), 4) & DET_EV_GIVE;
         }
-        printf("sensor unplugged mid-press: %s (the guard labels it a sensor fault)\n", fired ? "fall seen" : "nothing");
+        printf("sensor unplugged mid-press: %s (the guard stops on the signal lost)\n", fired ? "fall seen" : "nothing");
         CHECK(fired, "unplugged: no fall seen");
+    }
+
+    /* 9. Not armed (the guard's gate, close to contact): the same give is not reported. */
+    {
+        curve_t c = typical();
+        detector_t d;
+        detector_reset(&d, &p, (float)c.baseline);
+        d.give_armed = 0;
+        int fired = 0;
+        for (uint32_t ms = 0; ms < 3000; ms++) {
+            double f = ms < 1500 ? 80.0 + 400.0 * ms / 1500.0 : 120.0;
+            fired |= detector_feed(&d, ms, clampi(f), 4) & DET_EV_GIVE;
+        }
+        printf("give not armed: %s\n", fired ? "FIRED" : "nothing fired");
+        CHECK(!fired, "fired while not armed");
     }
 
     if (failures) {

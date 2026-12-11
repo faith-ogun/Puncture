@@ -7,10 +7,12 @@
 
 void detector_default_params(detector_params_t *p)
 {
-    /* Starting values for the fake rig (noise about 6 counts, rise about 500).
-     * The real skin and sensor set their own: tune after the hand test. */
+    /* Contact: 40 counts over the resting load (1 kOhm divider). On the rig, 11 Dec 2026, the
+     * reading went from 0 to about 100 within 0.5 mm of first touch, and flickers before that
+     * stayed under 32. The give's values were set on the earlier simulated skin; with the gate
+     * at 2 mm past contact (rules.h) they fire on neither of the rig's 1 kOhm recordings. */
     p->smooth_n = 8;
-    p->contact_delta = 25.0f;
+    p->contact_delta = 40.0f;
     p->min_rise = 80.0f;
     p->drop_frac = 0.35f;
     p->window_ms = 40;
@@ -33,6 +35,7 @@ void detector_reset(detector_t *d, const detector_params_t *p, float baseline)
     d->baseline = baseline;
     d->smoothed = baseline;
     d->peak = baseline;
+    d->give_armed = 1;
 }
 
 /* Elapsed ms from a to b on the rig's clock, which wraps at 2^32. */
@@ -95,7 +98,7 @@ int detector_feed(detector_t *d, uint32_t rig_ms, int force, int piezo)
     }
 
     /* 4. The give: a big enough rise, then a quick fall. */
-    if (d->touching && !d->gave) {
+    if (d->touching && d->give_armed && !d->gave) {
         float rise = top - d->baseline;
         if (rise >= d->p.min_rise && top - s >= d->p.drop_frac * rise) {
             d->gave = 1;

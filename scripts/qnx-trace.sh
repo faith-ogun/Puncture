@@ -22,6 +22,11 @@
 # container) and summarised by scripts/trace_summary.py, which reports order and counts, not
 # times: this QNX runs in software emulation on a Mac, so its timing describes the Mac.
 #
+# HOME raises the needle at 8 mm/s (firmware 2 and the fake rig): about 5.6 s from 45 mm on the
+# rig, about 1 s on the fake rig. The script sends HOME and waits HOME_WAIT seconds (default 7)
+# before it starts the trace, so the trace holds the run, not the rise. TRACE_SECONDS (default 8)
+# covers a run on the fake rig; a run on the rig, with first touch about 33 mm down, needs about 14.
+#
 # Needs the fake rig (or the rig) connected and Puncture running under SLM. On the enforcing
 # image tracelogger needs the trace ability, which the policy grants only once tracelogger has
 # been recorded on the develop image (scripts/qnx-image.sh develop, then scripts/qnx-policy.sh).
@@ -31,11 +36,13 @@ target=${QNX_TARGET_DIR:-$HOME/qnxprojects/targets/puncture-qemu-aarch64le}
 scenario=${1:?usage: scripts/qnx-trace.sh run|planner_killed|guard_killed|planner_probe [out-dir]}
 out=${2:-$HOME/qnxprojects/traces/$(date +%Y%m%d-%H%M%S)-$scenario}
 secs=${TRACE_SECONDS:-8}
+home_wait=${HOME_WAIT:-7}
 g() { "$target/ssh.sh" "PATH=/data/puncture/bin:\$PATH; $*" < /dev/null; }
-# Arm a run; the guard refuses while force samples are not yet flowing (just after a restart),
-# so try again a few times. A refusal stays in the trace as the guard's own event.
+# Arm a run; the guard refuses while force samples are not yet flowing (just after a restart) or
+# the needle is still rising, so try again for up to 5 s. A refusal stays in the trace as the
+# guard's own event.
 arm() {
-    for _ in 1 2 3 4 5; do
+    for _ in 1 2 3 4 5 6 7 8 9 10; do
         a=$(g "guardctl arm 2>&1 | head -1") || true
         echo "$a"
         case "$a" in "arm: done"*) return 0 ;; *) sleep 0.5 ;; esac
@@ -52,8 +59,11 @@ if [ "$scenario" = planner_probe ] && g "test -e /dev/secpolgenerate/policy"; th
     echo "planner_probe runs only on the enforcing image (scripts/qnx-image.sh secure)" >&2; exit 2
 fi
 
-# Clear the run and start the trace.
-[ "$scenario" = planner_probe ] || g "guardctl home >/dev/null 2>&1" || true
+# Clear the run, let HOME raise the needle, and start the trace.
+if [ "$scenario" != planner_probe ]; then
+    g "guardctl home >/dev/null 2>&1" || true
+    sleep "$home_wait"
+fi
 g "rm -f /dev/shmem/puncture.kev /dev/shmem/puncture-trace.log
    nohup sh -c 'tracelogger -a -n0 -s $secs -F1 -F2 -A SCENARIO=$scenario -f /dev/shmem/puncture.kev; echo exit \$?' \
        > /dev/shmem/puncture-trace.log 2>&1 < /dev/null &"

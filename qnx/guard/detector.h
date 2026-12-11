@@ -1,13 +1,20 @@
 /*
- * detector.h - the puncture detector: finds the moment the skin gives.
+ * detector.h - the detector: smooths the force, finds contact, and can find a give.
  *
- * As the needle presses, the force on the sensor rises while the skin
- * stretches, peaks, then falls sharply when the skin gives. The detector
- * watches for that shape: a rise of at least min_rise above the resting load,
- * then a fall of at least drop_frac of that rise within window_ms.
+ * Contact: the smoothed force clears the resting load by contact_delta. The guard measures
+ * depth from that moment (rules.h).
  *
- * Requiring the fall to be quick keeps a slow relaxation (the skin creeping
- * while the needle is held still) from counting as a give.
+ * The give: a layer that gives makes the force rise, peak, then fall sharply. The detector
+ * watches for that shape: a rise of at least min_rise above the resting load, then a fall of
+ * at least drop_frac of that rise within window_ms. Requiring the fall to be quick keeps a slow
+ * relaxation (the skin creeping while the needle is held still) from counting as a give.
+ *
+ * The 3 mm practice skin never gives (11 Dec 2026: thirteen pushes, no drop), so the guard runs
+ * with the give off by default and stops on depth instead (rules.h). The detector still reports
+ * a give it sees, for a layer that does give (a film over the skin), and the guard can make it
+ * a stop rule again (guard -g). While give_armed is 0 it does not look for one: the guard arms
+ * it only from 2 mm past contact, because the hoop settling on the sensor after contact makes
+ * falls of up to 100% within 40 ms (measured on the rig's own recordings).
  *
  * Plain C with no QNX calls, so it is tested on the Mac (tests/detector_test.c)
  * and runs unchanged inside the guard. Times are the rig's own clock (rig_ms),
@@ -29,7 +36,7 @@ typedef struct {
 
 /* Events returned by detector_feed, as bits. */
 #define DET_EV_CONTACT 0x1  /* the needle has started pressing */
-#define DET_EV_GIVE    0x2  /* the skin gave: stop now */
+#define DET_EV_GIVE    0x2  /* the force rose and fell quickly: a give */
 #define DET_EV_CLICK   0x4  /* the piezo heard a click */
 
 #define DET_SMOOTH_MAX 64
@@ -55,6 +62,7 @@ typedef struct {
     uint32_t peak_ms;
     int      touching;
     uint32_t contact_ms;
+    int      give_armed;     /* 1: look for a give (detector_reset sets it) */
     int      gave;
     uint32_t give_ms;
     float    give_from;      /* the window's highest point when the give was seen */
@@ -70,7 +78,8 @@ void detector_default_params(detector_params_t *p);
 void detector_reset(detector_t *d, const detector_params_t *p, float baseline);
 
 /* Feed one sample. Returns DET_EV_* bits for what this sample revealed.
- * DET_EV_GIVE is returned once, on the sample where the give is seen. */
+ * DET_EV_GIVE is returned once, on the sample where the give is seen, and only while
+ * give_armed is set. */
 int detector_feed(detector_t *d, uint32_t rig_ms, int force, int piezo);
 
 #endif /* PUNCTURE_DETECTOR_H */

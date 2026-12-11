@@ -26,7 +26,8 @@
  *       N <seq> <CMD> <arg> *XXXX\n
  *         CMD is SPEED (arg 0..100, percent of the servo's top speed),
  *         STOP (arg 0), RESUME (arg 0), HB (heartbeat, arg 0) or
- *         HOME (arg 0: raise the needle to its start position; only while stopped).
+ *         HOME (arg 0: raise the needle to its start position; only while stopped; the rig
+ *         raises it at 8 mm/s, so from 45 mm down it takes about 5.6 s).
  *         (The rig also takes ZERO, a set-up command sent only by bridge/rig_setup.py on the Mac, never by QNX.)
  *       The rig halts the servo on its own if no valid line arrives for 150 ms.
  *       rm_needle's heartbeat restates the current command (STOP while latched,
@@ -102,6 +103,7 @@ static inline int puncture_line_check(char *line)
 #define RIG_ST_MOVING    0x4  /* the servo is advancing */
 #define RIG_ST_BUTTON    0x8  /* ...or the rig's stop button halted it */
 #define RIG_ST_AT_START  0x10 /* the needle is at its start position (after HOME, or power-up) */
+#define RIG_ST_RISING    0x20 /* the needle is rising to its start after HOME (firmware 2: 8 mm/s) */
 
 /* One force sample, as stored by rm_force. */
 typedef struct {
@@ -164,7 +166,7 @@ typedef struct {
 
 /* User event codes in QNX kernel traces (tracelogger): each program writes what it decided
  * into the trace as a string, beside the kernel's own events. */
-#define PUNCTURE_TRACE_GUARD   100   /* the guard's event log: armed, contact, give, HOLD, STOP */
+#define PUNCTURE_TRACE_GUARD   100   /* the guard's event log: armed, contact, HOLD, STOP and why */
 #define PUNCTURE_TRACE_PLANNER 200   /* the planner: contact and its prediction, the guard's stop */
 #define PUNCTURE_TRACE_NEEDLE  300   /* rm_needle: the writer gone (needle stopped), heartbeats stopped */
 

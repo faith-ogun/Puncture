@@ -38,7 +38,7 @@
  *   - no command line arrives for 150 ms while the needle moves (the cut-out: QNX, the bridge
  *     or the USB link has gone quiet)
  *   - the stop button is pressed
- *   - the force reading passes FORCE_CEILING (a backstop behind the guard's own force limit)
+ *   - the force reading passes FORCE_CEILING (a backstop behind the guard's own force ceiling)
  *   - the needle has travelled TRAVEL_LIMIT_MM from its start
  * It also starts latched after power-up or a reset (opening the USB port resets the Uno).
  *
@@ -93,7 +93,7 @@
 // The sensors and controls
 #define FORCE_PIN        A0
 #define PIEZO_PIN        A1
-#define FORCE_CEILING    1000       // counts (0..1023); the guard's own limit is lower (950)
+#define FORCE_CEILING    1000       // counts (0..1023); the guard's own ceiling is lower (600 since 11 Dec 2026)
 #define STOP_PIN         10
 #define LED_R            6
 #define LED_G            7

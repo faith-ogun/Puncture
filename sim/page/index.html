@@ -153,6 +153,9 @@ canvas { width: 100%; height: 100%; display: block; }
 .fault.on .sw { background: var(--amber); }
 .fault.on .sw::after { left: 21px; }
 .fault .txt { min-width: 0; }
+.fault.layer { width: 100%; margin-top: 10px; }
+.fault.layer.on { background: var(--violet-tint); border-color: var(--violet); }
+.fault.layer.on .sw { background: var(--violet); }
 
 /* counts, runs and log */
 .counts { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 10px; margin-bottom: 18px; }
@@ -173,7 +176,7 @@ td.miss { color: var(--red); font-weight: 700; }
 .log li.fault span { color: #92400e; font-weight: 600; }
 .log li.halt span { color: #a11d1d; font-weight: 700; }
 .log li.qnx span { color: #1d4ed8; font-weight: 700; }
-.log li.give span { color: var(--violet); font-weight: 700; }
+.log li.event span { color: var(--violet); font-weight: 700; }
 
 footer { margin-top: 22px; display: flex; flex-wrap: wrap; gap: 8px 24px; color: var(--muted); font-size: 15px; }
 footer b { color: var(--ink); }
@@ -218,13 +221,12 @@ footer b { color: var(--ink); }
     <div class="mark"><img alt="Puncture" width="44" height="44" src="data:image/png;base64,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"></div>
     <div>
       <h1>Puncture <span>rig simulator</span></h1>
-      <p>The Uno and the needle rig, on screen. QNX makes every decision, through the same bridge and protocol as the real rig.</p>
+      <p>The Uno and the needle rig, on screen. QNX finds the skin by touch and stops the needle at a set depth past it, through the same bridge and protocol as the real rig.</p>
     </div>
   </div>
   <div class="chips">
     <span class="chip idle" id="chipQnx"><span class="dot"></span><span id="chipQnxText">Waiting for QNX</span></span>
     <span class="chip" id="chipMode"><svg class="i" viewBox="0 0 24 24" style="stroke:var(--teal)"><path d="M10 14a5 5 0 0 0 7 0l3-3a5 5 0 0 0-7-7l-1 1M14 10a5 5 0 0 0-7 0l-3 3a5 5 0 0 0 7 7l1-1"/></svg><span id="chipModeText">connecting</span></span>
-    <button class="chip" id="soundBtn" aria-pressed="false" title="Play the piezo's pop as a click"><svg class="i" viewBox="0 0 24 24" style="stroke:var(--violet)"><path d="M11 5L6 9H3v6h3l5 4V5zM15.5 8.5a5 5 0 0 1 0 7M19 5a10 10 0 0 1 0 14"/></svg>Sound</button>
   </div>
 </header>
 
@@ -318,14 +320,17 @@ footer b { color: var(--ink); }
       <!-- front rim and the piezo -->
       <path id="rimFront" d="" fill="none" stroke="url(#gWood)" stroke-width="8" stroke-linecap="round"/>
       <circle id="piezo" cx="372" cy="272" r="10" fill="url(#gPiezo)" stroke="#8a6a12" stroke-width="1.5"/>
-      <circle id="rip1" class="ripple" cx="290" cy="262" r="16" stroke="#7c3aed"/>
-      <circle id="rip2" class="ripple" cx="372" cy="272" r="14" stroke="#d4a62a"/>
-      <g id="popTag" opacity="0"><rect id="popRect" x="214" y="214" width="56" height="28" rx="10" fill="#7c3aed"/><text id="popTxt" x="242" y="233" text-anchor="middle" style="fill:#fff;font-weight:800">pop</text></g>
+      <g id="coin" opacity="0">
+        <ellipse id="coinBody" cx="290" cy="300" rx="26" ry="6" fill="#b9bfd3" stroke="#7a819c" stroke-width="1.5"/>
+        <text class="lbl" id="coinLbl" x="322" y="304" style="font-size:13px;fill:#5b21b6">hard layer</text>
+      </g>
+      <line id="targetLine" x1="250" x2="330" y1="0" y2="0" stroke="#16a34a" stroke-width="2" stroke-dasharray="6 4" opacity="0"/>
+      <text class="lbl" id="targetLbl" x="246" y="0" text-anchor="end" style="font-size:13px;fill:#166534" opacity="0">target</text>
       <!-- labels -->
       <text class="lbl" x="60" y="0" id="lblServo" text-anchor="start">servo</text>
       <text class="lbl" x="318" y="236" id="lblSkin">skin in a hoop</text>
       <text class="lbl" x="156" y="470" style="font-size:14px">force sensor</text>
-      <text class="lbl" x="352" y="304" style="font-size:14px">piezo</text>
+      <text class="lbl" id="lblPiezo" x="388" y="276" style="font-size:13px">piezo</text>
       <line id="limitLine" x1="255" x2="325" y1="0" y2="0" stroke="#dc2626" stroke-width="1.5" stroke-dasharray="4 4" opacity=".7"/>
       <text class="lbl" id="limitLbl" x="330" y="0" style="font-size:13px;fill:#b91c1c">travel limit</text>
     </svg>
@@ -347,7 +352,7 @@ footer b { color: var(--ink); }
   <div class="right">
     <div class="card chartcard">
       <h2><span class="tile t-accent"><svg class="i" viewBox="0 0 24 24"><path d="M3 3v18h18M7 15l4-6 4 4 5-8"/></svg></span>Force on the sensor
-        <span class="right-legend"><span><i style="background:var(--accent)"></i>force</span><span><i style="background:var(--teal)"></i>speed %</span><span><i style="background:var(--violet)"></i>skin gave</span><span><i style="background:var(--red)"></i>stop</span><span><i style="background:repeating-linear-gradient(90deg,var(--red) 0 4px,transparent 4px 7px)"></i>rig ceiling</span></span></h2>
+        <span class="right-legend"><span><i style="background:var(--accent)"></i>force</span><span><i style="background:var(--teal)"></i>speed %</span><span><i style="background:#9aa0bb"></i>contact</span><span><i style="background:var(--violet)"></i>hard layer</span><span><i style="background:var(--blue)"></i>stop</span><span><i style="background:repeating-linear-gradient(90deg,var(--amber) 0 4px,transparent 4px 7px)"></i>guard ceiling</span><span><i style="background:repeating-linear-gradient(90deg,var(--red) 0 4px,transparent 4px 7px)"></i>rig ceiling</span></span></h2>
       <div class="canvasbox"><canvas id="chart"></canvas></div>
       <div class="canvasbox piezo"><canvas id="piezoChart"></canvas></div>
     </div>
@@ -363,7 +368,7 @@ footer b { color: var(--ink); }
         <h2><span class="tile t-teal"><svg class="i" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg></span>Now</h2>
         <div class="readouts">
           <div class="ro"><span>force</span><b id="roForce">0</b></div>
-          <div class="ro"><span>depth</span><b id="roDepth">0.0</b><small> mm</small></div>
+          <div class="ro"><span>past first touch</span><b id="roDepth">-</b><small> mm</small></div>
           <div class="ro"><span>speed</span><b id="roSpeed">0</b><small> %</small></div>
         </div>
         <div class="says">QNX's last command: <b id="lastCmd">none yet</b></div>
@@ -382,6 +387,7 @@ footer b { color: var(--ink); }
   <div class="card">
     <h2><span class="tile t-violet"><svg class="i" viewBox="0 0 24 24"><path d="M12 3l9 5-9 5-9-5 9-5zM3 13l9 5 9-5"/></svg></span>Skin <span class="sub" style="margin-left:auto;font-weight:600">a new skin goes in at each HOME</span></h2>
     <div class="opts" id="skins"></div>
+    <button class="fault layer" id="layerBtn" aria-pressed="false"><span class="tile t-violet"><svg class="i" viewBox="0 0 24 24"><ellipse cx="12" cy="15" rx="9" ry="3.5"/><path d="M3 15v-3c0-1.9 4-3.5 9-3.5s9 1.6 9 3.5v3M12 2v7"/></svg></span><span class="txt"><b>Hard layer under the skin</b><span class="d">A coin 3 mm past first touch: the force climbs far faster than skin. The guard stops on the obstruction.</span></span><span class="sw"></span></button>
   </div>
   <div class="card faultcard">
     <h2><span class="tile t-amber"><svg class="i" viewBox="0 0 24 24"><path d="M12 3L2 21h20L12 3zM12 10v5M12 18v.5"/></svg></span>Faults <span class="sub" style="margin-left:auto;font-weight:600">on until you switch them off</span></h2>
@@ -394,7 +400,7 @@ footer b { color: var(--ink); }
 <section class="lower">
   <div class="card">
     <h2><span class="tile t-green"><svg class="i" viewBox="0 0 24 24"><path d="M4 6h16M4 12h16M4 18h10"/></svg></span>The last runs</h2>
-    <div class="tablebox"><table><thead><tr><th>Run</th><th>Skin</th><th>Skin gave at</th><th>Stopped by</th><th>Past the give</th></tr></thead><tbody id="runs"></tbody></table></div>
+    <div class="tablebox"><table><thead><tr><th>Run</th><th>Skin</th><th>Stopped by</th><th>Tip past first touch</th><th>From the 5 mm target</th></tr></thead><tbody id="runs"></tbody></table></div>
     <div class="empty" id="runsEmpty">No runs yet. QNX starts them.</div>
   </div>
   <div class="card">
@@ -429,22 +435,24 @@ const ICON = {
   gauge: '<path d="M12 14l4-4M3.3 19a10 10 0 1 1 17.4 0"/>',
   pausehold: '<rect x="6" y="5" width="4" height="14" rx="1"/><rect x="14" y="5" width="4" height="14" rx="1"/>',
   play: '<path d="M6 4l14 8-14 8z"/>',
+  coin: '<ellipse cx="12" cy="15" rx="9" ry="3.5"/><path d="M3 15v-3c0-1.9 4-3.5 9-3.5s9 1.6 9 3.5v3M12 2v7"/>',
+  up: '<path d="M12 19V5M5 12l7-7 7 7"/>',
 };
 const svgI = (name, color) => `<svg class="i" viewBox="0 0 24 24"${color ? ` style="stroke:${color}"` : ""}>${ICON[name]}</svg>`;
 
 const FAULTS = [
-  { id: "unplug", icon: "plug", label: "Unplug the force sensor", about: "The reading drops to 0. QNX holds the needle in free air, or stops a press as a sensor fault." },
+  { id: "unplug", icon: "plug", label: "Unplug the force sensor", about: "The reading drops to 0. After contact QNX stops: signal lost. In free air it cannot tell, since the skin's resting load is 0 too." },
   { id: "pause", icon: "pause", label: "Stop the force samples", about: "The link stays up and the samples stop. QNX holds the needle until they come back." },
   { id: "silent", icon: "mute", label: "QNX goes silent", about: "No command line reaches the rig. Its cut-out halts the needle 150 ms after the last one." },
   { id: "noisy", icon: "wave", label: "Noisy USB link", about: "1 command line in 7 garbled, as measured on the Uno R3. The rig drops each one." },
 ];
-const SKIN_ICON = { practice: "layers", soft: "soft", tough: "tough", varied: "shuffle" };
+const SKIN_ICON = { practice: "layers", stiff: "tough", varied: "shuffle" };
 const KIND = {
   qnx: { title: "Stopped by QNX", color: "blue", icon: "cpu", short: "QNX (STOP)" },
   cutout: { title: "Cut-out", color: "red", icon: "mute", short: "rig: cut-out" },
   button: { title: "Stop button", color: "red", icon: "hand", short: "rig: stop button" },
   limit: { title: "Travel limit", color: "red", icon: "ruler", short: "rig: travel limit" },
-  ceiling: { title: "Force ceiling", color: "red", icon: "gauge", short: "rig: force ceiling" },
+  ceiling: { title: "Rig's force ceiling", color: "red", icon: "gauge", short: "rig: force ceiling" },
   other: { title: "Halted", color: "red", icon: "octagon", short: "rig" },
 };
 const LED_MEANING = {
@@ -480,7 +488,6 @@ function ingest(frame) {
     if (m.no <= lastMarkNo) continue;
     lastMarkNo = m.no;
     marks.push(m);
-    if (m.kind === "give" && m.pop && frame.state && frame.state.t - m.t < 1.0) pop();
   }
   if (marks.length > 300) marks.splice(0, marks.length - 300);
   addLog(frame.log);
@@ -519,11 +526,7 @@ function pressStop() {
 }
 $("stopBtn").addEventListener("click", pressStop);
 $("svgbtn").addEventListener("click", pressStop);
-let sound = false, actx = null;
-$("soundBtn").addEventListener("click", () => {
-  sound = !sound; $("soundBtn").setAttribute("aria-pressed", String(sound));
-  if (sound && !actx) actx = new (window.AudioContext || window.webkitAudioContext)();
-});
+$("layerBtn").addEventListener("click", () => post("/api/layer", { on: $("layerBtn").getAttribute("aria-pressed") !== "true" }));
 
 function buildControls(st) {
   const box = $("skins");
@@ -597,7 +600,7 @@ function renderState() {
 
   // readouts
   $("roForce").textContent = st.force;
-  $("roDepth").textContent = fmt(st.pos, 1);
+  $("roDepth").textContent = st.depth == null ? "-" : fmt(st.depth, 2);
   $("roSpeed").textContent = st.speed;
   $("lastCmd").textContent = q.last_cmd || "none yet";
 
@@ -617,19 +620,28 @@ function renderState() {
     const on = !!st.faults[b.dataset.id];
     b.classList.toggle("on", on); b.setAttribute("aria-pressed", String(on));
   }
+  const lb = $("layerBtn");
+  lb.classList.toggle("on", st.layer.on); lb.setAttribute("aria-pressed", String(st.layer.on));
+  lb.querySelector(".d").textContent = `A coin ${fmt(st.layer.mm, 0)} mm past first touch: the force climbs far faster than skin, and the guard stops on the obstruction.`
+    + (st.layer.on !== !!st.layer.current ? " Goes in at the next HOME." : "");
   renderCounts(st);
   renderRuns(st);
 }
 
 function renderWhy(st) {
   const h = st.last_halt, lim = st.limits;
+  const sign = (x) => (x >= 0 ? "+" : "") + fmt(x, 2);
   let kind, title, text, meta = "";
   if (!st.latched) {
     kind = st.speed > 0 ? { color: "green", icon: "play" } : { color: "amber", icon: "pausehold" };
     title = st.speed > 0 ? "Running: no stop yet" : "Held by QNX";
-    text = st.speed > 0 ? `QNX is driving the needle at ${st.speed}%. It stops it when the force rises, peaks and drops.`
+    text = st.speed > 0 ? `QNX is driving the needle at ${st.speed}%. Its guard stops it at the target depth past contact (${fmt(lim.target_mm, 0)} mm by default), or earlier on its force ceiling, an obstruction or a lost signal.`
       : "QNX has the needle still at speed 0. It holds while a fault lasts and advances when it clears.";
-    if (h) meta = `Last stop: ${KIND[h.kind].short}, run ${h.run}`;
+    if (h) meta = `Last stop: ${(KIND[h.kind] || KIND.other).short}, run ${h.run}`;
+  } else if (st.rising) {
+    kind = { color: "blue", icon: "up" };
+    title = "Rising to the start";
+    text = "HOME raises the needle at 8 mm/s, as the Uno's firmware does. A fresh skin goes in when it reaches the start; the guard arms the next run only then.";
   } else if (!h || st.halt_kind === null) {
     kind = { color: "blue", icon: "cpu" };
     title = "Waiting for QNX";
@@ -637,22 +649,27 @@ function renderWhy(st) {
   } else {
     const k = KIND[h.kind] || KIND.other;
     kind = k; title = k.title;
+    const where = h.touched ? `the tip ${fmt(h.depth, 2)} mm past first touch (${sign(h.past_target)} mm from the guard's default ${fmt(lim.target_mm, 0)} mm target)` : "the tip still above the skin";
     if (h.kind === "qnx") {
       if (!h.moving) text = "The guard on QNX sent STOP while the needle was still.";
-      else if (h.gave) text = `The guard on QNX sent STOP ${fmt(h.past_give, 3)} mm after the skin gave.` + (h.missed ? ` That is past the ${fmt(lim.nogo_mm)} mm no-go depth: a missed stop.` : "");
-      else text = h.skin_gives === false ? "The guard on QNX sent STOP. This skin never gives, so the stop came from one of the guard's other limits: force, depth or run time." : "The guard on QNX sent STOP before the skin gave.";
+      else {
+        text = `The guard on QNX sent STOP with ${where}.`;
+        if (h.into_layer != null) text += ` The tip is ${fmt(h.into_layer, 2)} mm into the hard layer, where the force climbs far faster than skin: the guard's obstruction rule.`;
+        text += " QNX tells the rig only STOP; the guard's log (guardctl status) says which rule ended the run.";
+      }
+      if (h.missed) text += ` That is past the no-go depth, ${fmt(lim.target_mm + lim.nogo_mm, 0)} mm past first touch: a missed stop.`;
     } else if (h.kind === "cutout") text = `No command line from QNX for ${lim.cutout_ms} ms, so the rig halted the needle itself. It stays latched until QNX sends RESUME.`;
     else if (h.kind === "button") text = h.moving ? "The rig's stop button halted the needle. QNX reads it in the rig's state and ends the run." : "The stop button was pressed while the needle was still; the rig reports it to QNX.";
     else if (h.kind === "limit") text = `The needle reached ${fmt(lim.travel_limit_mm, 0)} mm, the rig's own travel backstop.`;
-    else if (h.kind === "ceiling") text = `The force passed ${lim.force_ceiling} counts, the rig's own backstop behind the guard's force limit.`;
+    else if (h.kind === "ceiling") text = `The force passed ${lim.force_ceiling} counts, the rig's own backstop behind the guard's ceiling of ${lim.guard_ceiling}.`;
     else text = h.why;
-    meta = `Run ${h.run} · needle at ${fmt(h.pos, 2)} mm · ` + (h.gave ? `skin gave, ${fmt(h.past_give, 3)} mm before the stop` : "no give");
+    meta = `Run ${h.run} · ` + (h.touched ? `${fmt(h.depth, 2)} mm past first touch` : "no contact") + (h.layer ? " · hard layer in" : "");
     if (h.missed) meta += " · missed stop";
   }
   const big = $("whyBig");
   big.className = "big t-" + kind.color;
   big.innerHTML = svgI(kind.icon);
-  $("whyTile").className = "tile t-" + (kind.color === "green" ? "green" : kind.color);
+  $("whyTile").className = "tile t-" + kind.color;
   $("whyTitle").textContent = title;
   $("whyText").textContent = text;
   $("whyMeta").textContent = meta;
@@ -661,9 +678,9 @@ function renderWhy(st) {
 function renderCounts(st) {
   const c = st.counts;
   const items = [
-    ["Runs", c.runs, "var(--green)"], ["Stopped by QNX", c.halt_qnx, "var(--blue)"], ["Skin gave", c.gives, "var(--violet)"],
+    ["Runs", c.runs, "var(--green)"], ["Stopped by QNX", c.halt_qnx, "var(--blue)"], ["Tip met the hard layer", c.layer_hits, "var(--violet)"],
     ["Missed stops", c.missed, "var(--red)"], ["Cut-outs", c.halt_cutout, "var(--red)"], ["Stop button", c.halt_button, "var(--red)"],
-    ["Travel limit", c.halt_limit, "var(--red)"], ["Force ceiling", c.halt_ceiling, "var(--red)"],
+    ["Travel limit", c.halt_limit, "var(--red)"], ["Rig's force ceiling", c.halt_ceiling, "var(--red)"],
     ["Lines garbled", c.garbled, "var(--amber)"], ["Lines lost to silence", c.silenced, "var(--amber)"],
   ];
   const box = $("counts");
@@ -677,11 +694,13 @@ function renderCounts(st) {
 }
 
 function renderRuns(st) {
-  const SK = { practice: "practice", soft: "soft", tough: "tough", varied: "varied" };
+  const SK = { practice: "practice", stiff: "stiff", varied: "varied" };
   const rows = st.history.slice().reverse().map((r) => {
     const by = r.kind ? (KIND[r.kind] || KIND.other).short : (r.halted_by ? r.halted_by : "running");
-    const past = r.past_give == null ? "-" : `${fmt(r.past_give, 3)} mm`;
-    return `<tr><td>${r.run}</td><td>${SK[r.skin] || r.skin}</td><td>${r.gave_at == null ? "no give" : fmt(r.gave_at, 2) + " mm"}</td><td>${by}</td><td class="${r.missed ? "miss" : ""}">${past}${r.missed ? " (missed)" : ""}</td></tr>`;
+    const skin = (SK[r.skin] || r.skin) + (r.layer ? " + hard layer" : "");
+    const depth = r.depth == null ? "no contact" : `${fmt(r.depth, 2)} mm` + (r.into_layer != null ? ` (${fmt(r.into_layer, 2)} into the layer)` : "");
+    const off = r.past_target == null ? "-" : `${r.past_target >= 0 ? "+" : ""}${fmt(r.past_target, 2)} mm`;
+    return `<tr><td>${r.run}</td><td>${skin}</td><td>${by}</td><td>${depth}</td><td class="${r.missed ? "miss" : ""}">${off}${r.missed ? " (missed)" : ""}</td></tr>`;
   });
   $("runs").innerHTML = rows.join("");
   $("runsEmpty").style.display = rows.length ? "none" : "block";
@@ -695,7 +714,7 @@ function addLog(items) {
     lastLogNo = x.no;
     const li = document.createElement("li");
     const t = x.text;
-    li.className = /FAULT/.test(t) ? "fault" : /^HALT|^halt/.test(t) ? (/QNX/.test(t) ? "qnx" : "halt") : /^GIVE|MISSED/.test(t) ? "give" : "";
+    li.className = /FAULT/.test(t) ? "fault" : /^HALT|^halt/.test(t) ? (/QNX/.test(t) ? "qnx" : "halt") : /^CONTACT|^HARD LAYER|MISSED/.test(t) ? "event" : "";
     li.innerHTML = `<time>${x.t.toFixed(2)} s</time><span></span>`;
     li.querySelector("span").textContent = t;
     ul.prepend(li);
@@ -715,7 +734,8 @@ function renderRig() {
   const lim = state.limits;
   const skinY = G.tip0 + lim.contact_mm * G.k;
   const tipY = G.tip0 + pos * G.k;
-  const key = [pos, tent, force, state.led, skinY, state.faults.unplug].join(",");
+  const layerMm = state.layer.current;
+  const key = [pos, tent, force, state.led, skinY, state.faults.unplug, layerMm].join(",");
   if (key === lastSvgKey) return;
   lastSvgKey = key;
 
@@ -729,13 +749,21 @@ function renderRig() {
   $("tent").setAttribute("d", tent > 0.01
     ? `M${cx - rx + 6} ${skinY} C${cx - 58} ${skinY + 2} ${cx - 22} ${dip} ${cx} ${dip} C${cx + 22} ${dip} ${cx + 58} ${skinY + 2} ${cx + rx - 6} ${skinY} Z`
     : "");
-  const through = pos * G.k > skinY - G.tip0 && tent < 0.05;
-  $("hole").setAttribute("cy", skinY);
-  $("hole").setAttribute("opacity", through ? 0.9 : 0);
+  $("hole").setAttribute("opacity", 0);
   $("piezo").setAttribute("cy", skinY + 10);
-  $("rip1").setAttribute("cy", skinY); $("rip2").setAttribute("cy", skinY + 10);
+  $("lblPiezo").setAttribute("y", skinY + 14);
   $("lblSkin").setAttribute("y", skinY - 22);
-  $("popRect").setAttribute("y", skinY - 48); $("popTxt").setAttribute("y", skinY - 29);
+  // the target depth past the skin's surface, and the hard layer under the skin
+  const targetY = skinY + lim.target_mm * G.k;
+  for (const id of ["targetLine", "targetLbl"]) $(id).setAttribute("opacity", 0.9);
+  $("targetLine").setAttribute("y1", targetY); $("targetLine").setAttribute("y2", targetY);
+  $("targetLbl").setAttribute("y", targetY + 4);
+  $("targetLbl").textContent = `target ${fmt(lim.target_mm, 0)} mm`;
+  $("coin").setAttribute("opacity", layerMm ? 1 : 0);
+  if (layerMm) {
+    const cy = skinY + layerMm * G.k + 7;   // under the skin, which the needle drags down onto it
+    $("coinBody").setAttribute("cy", cy); $("coinLbl").setAttribute("y", cy + 4);
+  }
   // legs reach up to the hoop
   const legs = $("legs").children;
   legs[0].setAttribute("y", skinY + 8); legs[0].setAttribute("height", 434 - skinY - 8);
@@ -785,22 +813,6 @@ function renderRig() {
   $("ledglow").setAttribute("fill", LEDC[state.led] + "59");
 }
 
-function pop() {
-  for (const id of ["rip1", "rip2"]) {
-    const el = $(id); el.classList.remove("go"); void el.getBBox(); el.classList.add("go");
-  }
-  const tag = $("popTag");
-  tag.setAttribute("opacity", 1);
-  setTimeout(() => tag.setAttribute("opacity", 0), 900);
-  if (sound && actx) {
-    const len = Math.floor(actx.sampleRate * 0.04);
-    const buf = actx.createBuffer(1, len, actx.sampleRate);
-    const d = buf.getChannelData(0);
-    for (let i = 0; i < len; i++) d[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / len, 4);
-    const src = actx.createBufferSource(); src.buffer = buf; src.connect(actx.destination); src.start();
-  }
-}
-
 // ---- the chart ----
 function fitCanvas(c) {
   const r = c.getBoundingClientRect(), dpr = window.devicePixelRatio || 1;
@@ -820,7 +832,7 @@ function lowerBound(arr, x) {
 function chartWindow() {
   const n = S.t.length;
   const now = n ? S.t[n - 1] : 0;
-  let start = null, end = now, halt = null, contact = null, give = null;
+  let start = null, end = now, halt = null, contact = null, layer = null;
   for (let i = marks.length - 1; i >= 0; i--) if (marks[i].kind === "resume") { start = marks[i].t; break; }
   if (start !== null && S.t.length && start < S.t[0]) start = null;
   if (start !== null) {
@@ -828,13 +840,13 @@ function chartWindow() {
       if (m.t < start) continue;
       if (m.kind === "halt" && !halt) halt = m;
       if (m.kind === "contact" && !contact) contact = m;
-      if (m.kind === "give" && !give) give = m;
+      if (m.kind === "layer" && !layer) layer = m;
     }
     if (halt) end = Math.min(now, halt.t + 1.5);
     const t0 = start - 0.5;
-    return { t0, t1: Math.max(end, t0 + 6), tEnd: end, origin: start, halt, contact, give, run: true };
+    return { t0, t1: Math.max(end, t0 + 6), tEnd: end, origin: start, halt, contact, layer, run: true };
   }
-  return { t0: now - 6, t1: now, tEnd: now, origin: now, halt: null, contact: null, give: null, run: false };
+  return { t0: now - 6, t1: now, tEnd: now, origin: now, halt: null, contact: null, layer: null, run: false };
 }
 
 function drawChart() {
@@ -873,9 +885,7 @@ function drawChart() {
   // samples in the window, aggregated per pixel column
   const i0 = Math.max(0, lowerBound(S.t, win.t0) - 1), i1 = lowerBound(S.t, win.tEnd + 0.001);
   const cols = new Map();
-  let peak = null;
-  const peakEnd = win.give ? win.give.t + 0.02 : win.halt ? win.halt.t : Infinity;
-  const held = [];
+  let atStop = null;
   for (let i = i0; i < i1; i++) {
     const t = S.t[i], x = Math.round(X(t));
     let c = cols.get(x);
@@ -884,20 +894,22 @@ function drawChart() {
     if (S.f[i] > c.max) c.max = S.f[i];
     c.spd = S.spd[i];
     if (!(S.bits[i] & 1) && S.spd[i] === 0) c.held = true;
-    if (win.run && t >= win.origin && t <= peakEnd && (!peak || S.f[i] > peak.f)) peak = { t, f: S.f[i] };
+    if (win.halt && t <= win.halt.t) atStop = { t, f: S.f[i] };
   }
   const xs = [...cols.keys()].sort((a, b) => a - b);
 
-  // held by QNX (free, speed 0) during a run: amber band
+  // held by the guard (free, speed 0) during a run: amber band
   if (win.run) {
     ctx.fillStyle = "rgba(245,158,11,.13)";
     for (const x of xs) if (cols.get(x).held && x >= X(win.origin)) ctx.fillRect(x, P.t, 1.2, H);
   }
-  // ceiling
+  // the guard's ceiling and the rig's
   if (state) {
-    const yc = Y(state.limits.force_ceiling);
-    ctx.setLineDash([6, 6]); ctx.strokeStyle = "rgba(220,38,38,.55)"; ctx.lineWidth = 1.5;
-    ctx.beginPath(); ctx.moveTo(P.l, yc); ctx.lineTo(P.l + W, yc); ctx.stroke(); ctx.setLineDash([]);
+    for (const [f, color] of [[state.limits.guard_ceiling, "rgba(217,119,6,.7)"], [state.limits.force_ceiling, "rgba(220,38,38,.55)"]]) {
+      const yc = Y(f);
+      ctx.setLineDash([6, 6]); ctx.strokeStyle = color; ctx.lineWidth = 1.5;
+      ctx.beginPath(); ctx.moveTo(P.l, yc); ctx.lineTo(P.l + W, yc); ctx.stroke(); ctx.setLineDash([]);
+    }
   }
   // fill and line
   if (xs.length) {
@@ -922,18 +934,20 @@ function drawChart() {
     ctx.beginPath(); ctx.moveTo(x, P.t); ctx.lineTo(x, P.t + H); ctx.stroke(); ctx.setLineDash([]);
     labels.push({ x, text, color });
   };
-  if (win.contact) vline(win.contact.t, "#9aa0bb", "contact", [4, 4]);
-  if (win.give) vline(win.give.t, "#7c3aed", win.give.pop ? "skin gave · pop" : "skin gave");
+  const STOPC = { green: "#16a34a", violet: "#7c3aed", red: "#dc2626", amber: "#d97706", blue: "#2f6bea" };
+  if (win.contact) vline(win.contact.t, "#9aa0bb", "contact: depth counts from here", [4, 4]);
+  if (win.layer) vline(win.layer.t, "#7c3aed", "hard layer", [2, 3]);
   if (win.halt) {
-    const k = win.halt.halt;
-    vline(win.halt.t, k === "qnx" ? "#2f6bea" : "#dc2626", k === "qnx" ? "STOP from QNX" : (KIND[k] || KIND.other).title.toLowerCase());
+    const k = win.halt.halt, r = win.halt.reason;
+    const info = KIND[k] || KIND.other;
+    vline(win.halt.t, STOPC[info.color] || "#dc2626", info.title.toLowerCase());
   }
-  if (peak && win.run && peak.f > (state ? 120 : 0)) {
-    const x = X(peak.t), y = Y(peak.f);
+  if (atStop && win.halt && win.halt.moving && atStop.f > 30) {
+    const x = X(atStop.t), y = Y(atStop.f);
     ctx.fillStyle = "#0045BB"; ctx.beginPath(); ctx.arc(x, y, 5, 0, Math.PI * 2); ctx.fill();
     ctx.strokeStyle = "#fff"; ctx.lineWidth = 2; ctx.stroke();
-    ctx.fillStyle = "#00317F"; ctx.textAlign = x > P.l + W - 90 ? "right" : "left"; ctx.textBaseline = "bottom";
-    ctx.fillText("peak " + peak.f, x + (ctx.textAlign === "left" ? 8 : -8), y - 6);
+    ctx.fillStyle = "#00317F"; ctx.textAlign = x > P.l + W - 120 ? "right" : "left"; ctx.textBaseline = "bottom";
+    ctx.fillText("force at the stop " + atStop.f, x + (ctx.textAlign === "left" ? 8 : -8), y - 6);
   }
   // marker labels along the top, nudged apart
   labels.sort((a, b) => a.x - b.x);
@@ -970,10 +984,6 @@ function drawPiezo(win, X, P) {
   for (let i = i0; i < i1; i++) { const x = Math.round(X(S.t[i])); cols.set(x, Math.max(cols.get(x) || 0, S.p[i])); }
   ctx.fillStyle = "#7c3aed";
   for (const [x, v] of cols) { if (x < P.l || x > P.l + W) continue; const bh = Math.max(1, (v / 1023) * H); ctx.fillRect(x - 0.5, top + H - bh, 1.5, bh); }
-  if (win.give && win.give.pop) {
-    const x = X(win.give.t);
-    if (x >= P.l && x <= P.l + W) { ctx.fillStyle = "#5b21b6"; ctx.textAlign = "left"; ctx.textBaseline = "top"; ctx.fillText("pop", Math.min(x + 6, P.l + W - 34), top + 2); }
-  }
 }
 
 // ---- loop ----

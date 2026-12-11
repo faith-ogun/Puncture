@@ -3,27 +3,38 @@
  *
  * It runs at low priority (FIFO 10 by default) and can only ask: every 10 ms
  * it sends the guard a PROPOSE with the speed it wants, and the guard decides
- * what the needle actually does. It never opens /dev/needle.
+ * what the needle actually does. It never opens /dev/needle. The guard stops
+ * the needle at the target depth past contact, or earlier on its ceiling, an
+ * obstruction or a lost signal, whatever the planner asks.
  *
  * In free air it asks for -a (80%). Once the guard reports contact, it reads
- * the force from /dev/force (read only), adds a point (press so far, force
- * rise) to the run's history, and asks its network (pmodel.h) how much press
- * is still to go before the skin gives: a cautious figure, the distance the
- * give lies beyond in 9 runs out of 10. It then asks for -f (40%) while the
- * give is at least -F mm away, -s (10%) once it is -n mm away or less, and a
- * straight line between the two. The prediction goes with the proposal as its
- * note, so the guard's trace records what the AI thought at every sample.
+ * the force from /dev/force (read only), adds a point (depth past contact,
+ * the running peak of the force rise) to the run's history, and asks its
+ * network (pmodel.h) what force the needle will need at the guard's target
+ * depth: a cautious figure, above the real one in 9 runs out of 10. It asks
+ * for the lower of two speeds:
  *
- * One rule sits above the network: once the force has fallen from its peak
- * in this run (by 5%, or 10 counts if more), it asks for the slow speed. A
- * falling force is the skin giving, or relaxing, and is never a reason to
- * go faster; the network was trained only on rising force and cannot know.
+ *   by depth   -f (40%) while the target is -F mm away or more, -s (10%) once
+ *              it is -n mm away or less, a straight line between: slow at the
+ *              target, so the stop lands on it
+ *   by force   -f while the predicted force at the target is -w of the
+ *              guard's ceiling or less, -s once it is -h or more, a straight
+ *              line between: slow early on a skin that will need nearly the
+ *              ceiling to reach the target, or that has met something hard
+ *
+ * The prediction, in counts, goes with the proposal as its note, so the
+ * guard's trace records what the AI thought at every sample.
+ *
+ * One rule sits above the network: if the force falls a third or more below
+ * its peak in this run (and by 20 counts or more), it asks for the slow
+ * speed. In silicone that grips the needle the force only climbs; a fall that
+ * size is the needle slipping or the sensor going, never a reason to go faster.
  *
  * If the model file is missing or broken, it asks for the slow speed
  * throughout the press and says so.
  *
  * Usage: planner [-m model] [-P prio] [-p period_ms] [-a air] [-f fast] [-s slow]
- *                [-F far_mm] [-n near_mm] [-q quiet_ms] [-v]
+ *                [-F far_mm] [-n near_mm] [-w warn_frac] [-h high_frac] [-q quiet_ms] [-v]
  *   -q  go silent after quiet_ms (for the fault tests), still running
  */
 #include <errno.h>
@@ -49,7 +60,8 @@
 
 static const char *opt_model = "/data/puncture/model/planner.model";
 static int   opt_prio = 10, opt_period_ms = 10, opt_air = 80, opt_fast = 40, opt_slow = 10, opt_quiet_ms = -1;
-static float opt_far_mm = 1.2f, opt_near_mm = 0.4f;
+static float opt_far_mm = 1.2f, opt_near_mm = 0.4f;     /* distance to go to the target depth */
+static float opt_warn = 0.7f, opt_high = 0.9f;          /* predicted force at the target, as a share of the ceiling */
 static int   opt_verbose = 0;
 
 static pm_model_t   model;
@@ -57,20 +69,31 @@ static pm_history_t hist;
 
 static const char *stop_name(uint32_t k)
 {
-    static const char *names[] = { "none", "the skin gave", "force limit", "sensor fault", "operator",
-                                   "run too long", "guard paused", "pressed too deep", "rig halted it" };
+    static const char *names[] = { "none", "the layer gave", "force ceiling", "signal lost after contact", "operator",
+                                   "run too long", "guard paused", "target depth reached", "rig halted it",
+                                   "obstruction" };
     return k < sizeof(names) / sizeof(names[0]) ? names[k] : "?";
 }
 
-static int policy(float rem)
+/* -f when x is at or beyond `fast_at`, -s at or within `slow_at`, a straight line between. */
+static int ramp(float x, float slow_at, float fast_at)
 {
-    if (rem >= opt_far_mm) {
+    if (fast_at > slow_at ? x >= fast_at : x <= fast_at) {
         return opt_fast;
     }
-    if (rem <= opt_near_mm) {
+    if (fast_at > slow_at ? x <= slow_at : x >= slow_at) {
         return opt_slow;
     }
-    return opt_slow + (int)lroundf((float)(opt_fast - opt_slow) * (rem - opt_near_mm) / (opt_far_mm - opt_near_mm));
+    return opt_slow + (int)lroundf((float)(opt_fast - opt_slow) * (x - slow_at) / (fast_at - slow_at));
+}
+
+/* The planner's speed after contact: the lower of the speed for the distance still to go and
+ * the speed for the predicted force at the target as a share of the ceiling. */
+static int policy(float left_mm, float share)
+{
+    int by_depth = ramp(left_mm, opt_near_mm, opt_far_mm);
+    int by_force = ramp(share, opt_high, opt_warn);
+    return by_depth < by_force ? by_depth : by_force;
 }
 
 /* The newest force samples, smoothed the same way as the guard's detector. */
@@ -131,13 +154,13 @@ static float force_smoothed(void)
 static void usage(void)
 {
     fprintf(stderr, "usage: planner [-m model] [-P prio] [-p period_ms] [-a air] [-f fast] [-s slow]\n"
-                    "               [-F far_mm] [-n near_mm] [-q quiet_ms] [-v]\n");
+                    "               [-F far_mm] [-n near_mm] [-w warn_frac] [-h high_frac] [-q quiet_ms] [-v]\n");
 }
 
 int main(int argc, char *argv[])
 {
     int c;
-    while ((c = getopt(argc, argv, "m:P:p:a:f:s:F:n:q:v")) != -1) {
+    while ((c = getopt(argc, argv, "m:P:p:a:f:s:F:n:w:h:q:v")) != -1) {
         switch (c) {
         case 'm': opt_model = optarg; break;
         case 'P': opt_prio = atoi(optarg); break;
@@ -147,12 +170,14 @@ int main(int argc, char *argv[])
         case 's': opt_slow = atoi(optarg); break;
         case 'F': opt_far_mm = (float)atof(optarg); break;
         case 'n': opt_near_mm = (float)atof(optarg); break;
+        case 'w': opt_warn = (float)atof(optarg); break;
+        case 'h': opt_high = (float)atof(optarg); break;
         case 'q': opt_quiet_ms = atoi(optarg); break;
         case 'v': opt_verbose = 1; break;
         default: usage(); return EXIT_FAILURE;
         }
     }
-    if (opt_period_ms < 1 || opt_far_mm <= opt_near_mm) {
+    if (opt_period_ms < 1 || opt_far_mm <= opt_near_mm || opt_high <= opt_warn) {
         usage();
         return EXIT_FAILURE;
     }
@@ -161,9 +186,10 @@ int main(int argc, char *argv[])
     char err[160];
     int have_model = pm_load(&model, opt_model, err, sizeof(err)) == 0;
     if (have_model) {
-        printf("planner: model %s (%d hidden units); %d%% in free air, then %d%% while the give is %.1f mm or more "
-               "away, down to %d%% within %.1f mm\n",
-               model.name, model.n_hidden, opt_air, opt_fast, (double)opt_far_mm, opt_slow, (double)opt_near_mm);
+        printf("planner: model %s (%d hidden units); %d%% in free air, then %d%% down to %d%%: within %.1f to %.1f mm "
+               "of the target depth, and as the predicted force there goes from %.0f%% to %.0f%% of the ceiling\n",
+               model.name, model.n_hidden, opt_air, opt_fast, opt_slow, (double)opt_far_mm, (double)opt_near_mm,
+               (double)opt_warn * 100.0, (double)opt_high * 100.0);
     } else {
         printf("planner: no model (%s): %d%% in free air, %d%% throughout the press\n", err, opt_air, opt_slow);
     }
@@ -188,7 +214,7 @@ int main(int argc, char *argv[])
 
     guard_status_t st = { 0 };
     uint32_t run = 0, last_state = 99, touching = 0;
-    float rem = -1.0f, rem_at_contact = -1.0f, peak = 0.0f;
+    float pred = -1.0f, pred_at_contact = -1.0f, peak = 0.0f;
     uint32_t falling_steps = 0;
     uint64_t start = link_now_ns();
     struct timespec next;
@@ -208,7 +234,7 @@ int main(int argc, char *argv[])
             pm_history_reset(&hist);
             run = st.run;
             touching = 0;
-            rem = rem_at_contact = -1.0f;
+            pred = pred_at_contact = -1.0f;
             peak = 0.0f;
             falling_steps = 0;
         }
@@ -216,30 +242,38 @@ int main(int argc, char *argv[])
         int note = -1;
         if (running && st.contact) {
             float rise = force_smoothed() - st.baseline;
+            if (rise > peak) {
+                peak = rise;
+            }
+            float left = st.target_mm - st.press_mm;
             if (have_model) {
-                pm_history_add(&hist, st.press_mm, rise);
+                pm_history_add(&hist, st.press_mm, peak);   /* the running peak: a dip never lowers it */
                 float x[PM_INPUTS];
-                if (pm_features(&hist, x) == 0) {
-                    rem = pm_predict(&model, x);
-                    want = policy(rem);
-                    note = (int)lroundf(rem * 1000.0f);
+                if (pm_features(&hist, left, x) == 0) {
+                    pred = st.baseline + pm_rise_ahead(peak, pm_predict(&model, x));
+                    want = policy(left, st.force_limit > 0 ? pred / (float)st.force_limit : 1.0f);
+                    note = (int)lroundf(pred);
                 }
             } else {
                 want = opt_slow;
             }
-            if (rise > peak) {
-                peak = rise;
-            } else if (rise < peak - fmaxf(10.0f, 0.05f * peak)) {
-                want = opt_slow;   /* the force is falling: never a reason to go faster */
+            if (peak >= 20.0f && rise <= peak - fmaxf(20.0f, peak / 3.0f)) {
+                want = opt_slow;   /* the force has fallen a third: never a reason to go faster */
                 falling_steps++;
             }
             if (!touching) {
                 touching = 1;
-                rem_at_contact = rem;
-                printf("planner: run %u: contact; %s%.2f mm to the give, asking %d%%\n", run,
-                       have_model ? "predicting " : "no model, ", (double)rem, want);
-                trace_logf(PUNCTURE_TRACE_PLANNER, "planner: run %u: contact; %s%.2f mm to the give, asking %d%%", run,
-                           have_model ? "predicting " : "no model, ", (double)rem, want);
+                pred_at_contact = pred;
+                if (have_model) {
+                    printf("planner: run %u: contact; predicting force %.0f at the target, %.2f mm past contact "
+                           "(ceiling %d), asking %d%%\n", run, (double)pred, (double)st.target_mm, (int)st.force_limit,
+                           want);
+                    trace_logf(PUNCTURE_TRACE_PLANNER, "planner: run %u: contact; predicting force %.0f at the target "
+                               "(ceiling %d), asking %d%%", run, (double)pred, (int)st.force_limit, want);
+                } else {
+                    printf("planner: run %u: contact; no model, asking %d%%\n", run, want);
+                    trace_logf(PUNCTURE_TRACE_PLANNER, "planner: run %u: contact; no model, asking %d%%", run, want);
+                }
             }
         }
 
@@ -254,12 +288,13 @@ int main(int argc, char *argv[])
         }
         if (st.state != last_state) {
             if (st.state == GUARD_STOPPED && st.run == run && touching) {
-                printf("planner: run %u: guard stopped (%s) at about %.2f mm of press; predicted %.2f mm at contact, "
-                       "%.2f mm last; %u step(s) held slow because the force was falling\n",
-                       run, stop_name(st.last_stop), (double)st.press_mm, (double)rem_at_contact, (double)rem,
-                       falling_steps);
-                trace_logf(PUNCTURE_TRACE_PLANNER, "planner: run %u: guard stopped (%s); predicted %.2f mm at contact",
-                           run, stop_name(st.last_stop), (double)rem_at_contact);
+                printf("planner: run %u: guard stopped (%s) %.2f mm past contact, smoothed force %.0f; predicted force "
+                       "at the target %.0f at contact, %.0f last; %u step(s) held slow because the force had fallen\n",
+                       run, stop_name(st.last_stop), (double)st.press_mm, (double)st.smoothed,
+                       (double)pred_at_contact, (double)pred, falling_steps);
+                trace_logf(PUNCTURE_TRACE_PLANNER, "planner: run %u: guard stopped (%s); predicted force at the target "
+                           "%.0f at contact, %.0f last", run, stop_name(st.last_stop), (double)pred_at_contact,
+                           (double)pred);
             } else if (opt_verbose) {
                 printf("planner: guard state %u, run %u\n", st.state, st.run);
             }

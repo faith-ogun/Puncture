@@ -9,9 +9,12 @@
  *                              `contact` percent, every period_ms. With -q it
  *                              goes silent (but stays alive) after that long,
  *                              which the guard must treat as a fault.
- *   guardctl runs N [-t timeout_s]
- *                              N runs in a row: HOME, ARM, wait for the stop,
- *                              print one line per run and the counts.
+ *   guardctl runs N [-t timeout_s] [-a arm_wait_s]
+ *                              N runs in a row: HOME, ARM (retried for up to
+ *                              arm_wait_s, default 10, while HOME raises the
+ *                              needle: 8 mm/s on the rig, about 5.6 s from
+ *                              45 mm), wait for the stop, print one line per
+ *                              run and the counts.
  *
  * guardctl only asks. The guard decides, and only the guard writes to /dev/needle.
  */
@@ -38,9 +41,9 @@ static const char *state_name(uint32_t s)
 
 static const char *stop_name(uint32_t s)
 {
-    static const char *names[] = { "none", "the skin gave", "force limit", "sensor fault",
-                                   "operator", "run too long", "guard paused", "pressed too deep",
-                                   "rig halted it" };
+    static const char *names[] = { "none", "the layer gave", "force ceiling", "signal lost after contact",
+                                   "operator", "run too long", "guard paused", "target depth reached",
+                                   "rig halted it", "obstruction" };
     return s < GUARD_STOP_KINDS ? names[s] : "?";
 }
 
@@ -77,13 +80,16 @@ static void print_status(const guard_status_t *st)
     }
     printf(", run %u, speed %d (proposed %d), force %d, smoothed %.0f, resting %.0f, peak %.0f, contact %u\n",
            st->run, st->speed, st->proposal, st->force, st->smoothed, st->baseline, st->peak, st->contact);
+    printf("depth %.2f mm past contact (target %.2f), slope %.0f counts/mm; force ceiling %d\n", st->press_mm,
+           st->target_mm, st->slope, st->force_limit);
     printf("last stop: %s", stop_name(st->last_stop));
     if (st->last_stop == GUARD_STOP_GIVE) {
         printf(" (fell from %.0f to %.0f, %u ms after contact)", st->give_from, st->give_to, st->give_after_contact_ms);
     }
-    printf("\nstops: give %u, force limit %u, pressed too deep %u, sensor %u, operator %u, too long %u, guard paused %u,"
-           " rig halted it %u; holds %u\n", st->stops_give, st->stops_limit, st->stops_depth, st->stops_sensor,
-           st->stops_operator, st->stops_timeout, st->stops_paused, st->stops_rig, st->holds);
+    printf("\nstops: target depth reached %u, obstruction %u, force ceiling %u, signal lost %u, the layer gave %u, "
+           "operator %u, too long %u, guard paused %u, rig halted it %u; holds %u\n", st->stops_target,
+           st->stops_obstruct, st->stops_limit, st->stops_lost, st->stops_give, st->stops_operator, st->stops_timeout,
+           st->stops_paused, st->stops_rig, st->holds);
     printf("ticks %" PRIu64 ", late %" PRIu64 "; samples %" PRIu64 ", missed %" PRIu64 "; proposals %" PRIu64 "\n",
            st->ticks, st->late_ticks, st->samples, st->missed_samples, st->proposals);
     printf("diagnostics (this emulated machine, not for publishing): longest tick gap %u us, longest tick work %u us, "
@@ -159,16 +165,19 @@ static int send_retry(int coid, int cmd, guard_status_t *st, int tries)
 static int cmd_runs(int argc, char *argv[])
 {
     if (argc < 2) {
-        fprintf(stderr, "usage: guardctl runs N [-t timeout_s]\n");
+        fprintf(stderr, "usage: guardctl runs N [-t timeout_s] [-a arm_wait_s]\n");
         return 2;
     }
     int n = atoi(argv[1]);
-    int timeout_s = 20;
+    int timeout_s = 25;    /* after the guard's own run timeout (20 s), so the guard ends it first */
+    int arm_wait_s = 10;   /* HOME rises at 8 mm/s: about 5.6 s from 45 mm, plus margin */
     int c;
     optind = 2;
-    while ((c = getopt(argc, argv, "t:")) != -1) {
+    while ((c = getopt(argc, argv, "t:a:")) != -1) {
         if (c == 't') {
             timeout_s = atoi(optarg);
+        } else if (c == 'a') {
+            arm_wait_s = atoi(optarg);
         } else {
             return 2;
         }
@@ -187,7 +196,7 @@ static int cmd_runs(int argc, char *argv[])
             continue;
         }
         msleep(400);   /* let the resting load settle with the needle up */
-        rc = send_retry(coid, GUARD_CMD_ARM, &st, 30);
+        rc = send_retry(coid, GUARD_CMD_ARM, &st, arm_wait_s * 10);   /* the guard refuses while the needle rises */
         if (rc != EOK) {
             printf("run %d: ARM failed: %s (%s)\n", i, strerror(rc), st.last_event);
             failed++;
@@ -211,14 +220,17 @@ static int cmd_runs(int argc, char *argv[])
         }
         double secs = (double)(link_now_ns() - start) / 1e9;
         count[st.last_stop < GUARD_STOP_KINDS ? st.last_stop : 0]++;
-        printf("run %d (guard run %u): %s%s after %.1f s; resting %.0f, peak %.0f", i, run,
-               stop_name(st.last_stop), timed_out ? " (guardctl timeout)" : "", secs, st.baseline, st.peak);
+        printf("run %d (guard run %u): %s%s after %.1f s; resting %.0f", i, run,
+               stop_name(st.last_stop), timed_out ? " (guardctl timeout)" : "", secs, st.baseline);
+        if (st.contact) {
+            printf(", contact at %.0f, %.2f mm past contact, peak %.0f, slope %.0f counts/mm", st.contact_force,
+                   st.press_mm, st.peak, st.slope);
+        } else {
+            printf(", no contact");
+        }
         if (st.last_stop == GUARD_STOP_GIVE) {
             printf(", fell to %.0f (%.0f%% of the rise), %u ms after contact", st.give_to,
                    100.0f * (st.give_from - st.give_to) / (st.give_from - st.baseline), st.give_after_contact_ms);
-        }
-        if (st.last_stop == GUARD_STOP_DEPTH || st.last_stop == GUARD_STOP_LIMIT) {
-            printf(", pressed about %.1f mm", st.press_mm);
         }
         if (st.holds != holds_before) {
             printf(", %u hold(s)", st.holds - holds_before);
@@ -227,10 +239,11 @@ static int cmd_runs(int argc, char *argv[])
         fflush(stdout);
     }
     guard_send(coid, GUARD_CMD_HOME, 0, &st);
-    printf("--- %d runs: the skin gave %d, force limit %d, pressed too deep %d, sensor fault %d, operator %d, too long %d, "
-           "guard paused %d, rig halted it %d, failed to start %d\n", n, count[GUARD_STOP_GIVE], count[GUARD_STOP_LIMIT],
-           count[GUARD_STOP_DEPTH], count[GUARD_STOP_SENSOR], count[GUARD_STOP_OPERATOR], count[GUARD_STOP_TIMEOUT],
-           count[GUARD_STOP_PAUSED], count[GUARD_STOP_RIG], failed);
+    printf("--- %d runs: target depth reached %d, obstruction %d, force ceiling %d, signal lost %d, the layer gave %d, "
+           "operator %d, too long %d, guard paused %d, rig halted it %d, failed to start %d\n", n,
+           count[GUARD_STOP_TARGET], count[GUARD_STOP_OBSTRUCT], count[GUARD_STOP_LIMIT], count[GUARD_STOP_LOST],
+           count[GUARD_STOP_GIVE], count[GUARD_STOP_OPERATOR], count[GUARD_STOP_TIMEOUT], count[GUARD_STOP_PAUSED],
+           count[GUARD_STOP_RIG], failed);
     printf("guard totals: ticks %" PRIu64 ", late %" PRIu64 "; samples %" PRIu64 ", missed %" PRIu64 "\n",
            st.ticks, st.late_ticks, st.samples, st.missed_samples);
     return failed ? 1 : 0;

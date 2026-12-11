@@ -24,8 +24,8 @@ $(OUT)/rm_force: rm_force/rm_force.c $(OUT)/link.o include/puncture_dev.h | $(OU
 $(OUT)/rm_needle: rm_needle/rm_needle.c $(OUT)/link.o include/puncture_dev.h | $(OUT)
 	$(CC) $(CFLAGS) -o $@ rm_needle/rm_needle.c $(OUT)/link.o $(LDFLAGS) -lsocket
 
-$(OUT)/guard: guard/guard.c guard/detector.c guard/detector.h $(OUT)/link.o include/puncture_dev.h include/puncture_guard.h | $(OUT)
-	$(CC) $(CFLAGS) -o $@ guard/guard.c guard/detector.c $(OUT)/link.o $(LDFLAGS) -lsocket
+$(OUT)/guard: guard/guard.c guard/rules.c guard/rules.h guard/detector.c guard/detector.h $(OUT)/link.o include/puncture_dev.h include/puncture_guard.h | $(OUT)
+	$(CC) $(CFLAGS) -o $@ guard/guard.c guard/rules.c guard/detector.c $(OUT)/link.o $(LDFLAGS) -lsocket
 
 $(OUT)/guardctl: guard/guardctl.c $(OUT)/link.o include/puncture_guard.h | $(OUT)
 	$(CC) $(CFLAGS) -o $@ guard/guardctl.c $(OUT)/link.o $(LDFLAGS) -lsocket
@@ -39,17 +39,23 @@ $(OUT)/rm_smoke: tests/rm_smoke.c include/puncture_dev.h | $(OUT)
 $(OUT)/secpol_probe: tests/secpol_probe.c | $(OUT)
 	$(CC) $(CFLAGS) -o $@ tests/secpol_probe.c $(LDFLAGS)
 
-# The detector's and the planner model's tests run on the Mac (or any host)
+# The detector's, the stop rules' and the planner model's tests run on the Mac (or any host)
 # with its own compiler:
 #     make -C qnx host-test
+# The rules test also replays the rig's two 1 kOhm push recordings of 11 Dec 2026 through the
+# rules (RIG_PUSHES; runs/ is not in the repository, so where they are missing the replay is
+# skipped and the test says so).
 # host-lib builds the planner model's code as a shared library, which
 # ai/train_planner.py loads so that training computes the network's inputs
 # with the same code as the planner on QNX.
 HOSTCC ?= cc
+RIG_PUSHES ?= ../runs/2026-12-11_190103_push.csv ../runs/2026-12-11_190321_push.csv
 host-test: host-lib
 	mkdir -p $(OUT)/host
 	$(HOSTCC) -std=gnu11 -O2 -Wall -Wextra -Iguard -o $(OUT)/host/detector_test tests/detector_test.c guard/detector.c -lm
 	$(OUT)/host/detector_test
+	$(HOSTCC) -std=gnu11 -O2 -Wall -Wextra -Iguard -o $(OUT)/host/rules_test tests/rules_test.c guard/rules.c guard/detector.c -lm
+	$(OUT)/host/rules_test $(RIG_PUSHES)
 	$(HOSTCC) -std=gnu11 -O2 -Wall -Wextra -Iplanner -o $(OUT)/host/pmodel_test tests/pmodel_test.c planner/pmodel.c -lm
 	$(OUT)/host/pmodel_test
 

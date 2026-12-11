@@ -5,13 +5,24 @@
  * priority (63 by default), and on each tick:
  *
  *   1. reads every new force sample from /dev/force (DCMD_FORCE_SINCE) and
- *      feeds each one to the puncture detector;
+ *      feeds each one to the stop rules (rules.h);
  *   2. checks for faults: force data stale or its link down, the planner
  *      silent, the reading below the resting load, the needle's link down;
- *   3. decides: STOP (the skin gave, the force limit, pressed too deep,
- *      the run too long),
+ *   3. decides: STOP (target depth reached, the force ceiling, an obstruction,
+ *      the signal lost after contact, the run too long),
  *      HOLD (any fault), or ADVANCE at the planner's proposed speed, capped;
  *   4. tells /dev/needle: SPEED when it changes, STOP, or HB every 20 ms.
+ *
+ * A needle that knows how deep it is: the guard finds the skin by touch (the
+ * force clears the resting load by -d counts) and stops the needle -D mm past
+ * that contact point, or earlier if the force reaches its ceiling (-L), climbs
+ * faster than tissue does (-O counts per mm over -W mm of travel, from -F mm
+ * past contact: an obstruction), or falls below -z counts for more than -Z ms
+ * after contact (the needle has come out, or the sensor has failed). Whatever
+ * the planner asks. Counts are raw readings of the force sensor through the
+ * 1 kOhm divider. The give detector (a rise, then a quick fall) is off unless
+ * -g turns it on as a stop rule, from -j mm past contact; while off, a give it
+ * sees is still logged and marked in the trace.
  *
  * Only the tick thread writes to /dev/needle. rm_needle lets one writer in at
  * a time, so once the guard holds it nothing else can move the needle. If the
@@ -28,12 +39,12 @@
  * the tick thread never waits on output. It also writes the trace: one CSV
  * file per run in the -t folder (default /data/puncture/trace, "-" for none),
  * one row per force sample from ARM until 300 samples after the stop, with
- * the speed in force and the planner's proposal and note. The traces train
- * the AI planner and feed the operator's chart.
+ * the speed in force, the planner's proposal and note, and the obstruction
+ * slope. The traces train the AI planner and feed the operator's chart.
  *
- * Pressed too deep: the guard does not see the needle's position, but it
- * knows the speeds it sent and for how long. From contact on it adds up
- * speed x time (at -X mm/s for SPEED 100) and stops at -D mm without a give.
+ * Depth: the guard does not see the needle's position, but it knows the
+ * speeds it sent and for how long. From ARM on it adds up speed x time (at
+ * -X mm/s for SPEED 100); depth past contact is that travel since contact.
  *
  * The rig reports its own state in each sample. If it halts the needle by
  * itself during a run (its cut-out, or its stop button), the guard records
@@ -44,10 +55,16 @@
  * and the guard cannot know what happened while it was out.
  *
  * Usage: guard [-P prio] [-r period_us] [-S stale_ms] [-A planner_ms] [-G pause_ms]
- *              [-L force_limit] [-c contact_cap] [-V max_speed] [-T run_ms]
- *              [-X top_mm_s] [-D press_mm]
- *              [-n smooth] [-d contact_delta] [-m min_rise] [-f drop_frac]
- *              [-w window_ms] [-l low_margin] [-t trace_dir|-] [-v]
+ *              [-c contact_cap] [-V max_speed] [-T run_ms] [-X top_mm_s]
+ *              [-D depth_mm] [-L force_limit] [-O obstruct_slope] [-W obstruct_window_mm]
+ *              [-F obstruct_from_mm] [-z lost_counts] [-Z lost_ms]
+ *              [-n smooth] [-d contact_delta] [-g] [-j give_from_mm] [-m min_rise]
+ *              [-f drop_frac] [-w window_ms] [-l low_margin] [-t trace_dir|-] [-v]
+ *
+ * Defaults (rules.c and detector.c say where they come from): -D 5.0 mm past
+ * contact, -L 600 counts, -O 200 counts/mm over -W 0.5 mm from -F 1.0 mm past
+ * contact, -z 15 counts for over -Z 20 ms, -d 40 counts; the give off, from
+ * -j 2.0 mm when on.
  */
 #include <errno.h>
 #include <fcntl.h>
@@ -71,7 +88,7 @@
 
 #include "puncture_dev.h"
 #include "puncture_guard.h"
-#include "detector.h"
+#include "rules.h"
 #include "link.h"
 
 #define PULSE_TICK (_PULSE_CODE_MINAVAIL + 1)
@@ -91,17 +108,16 @@ static int      opt_period_us = 1000;
 static int      opt_stale_ms = 25;
 static int      opt_planner_ms = 50;
 static int      opt_pause_ms = 120;
-static int      opt_force_limit = 950;
 static int      opt_contact_cap = 40;
 static int      opt_max_speed = 100;
 static int      opt_run_ms = 20000;
-static float    opt_top_mm_s = 5.0f;     /* needle speed at SPEED 100 (the fake rig's; set for the real servo) */
-static float    opt_press_mm = 10.0f;    /* deepest press allowed without a give */
+static float    opt_top_mm_s = 5.0f;     /* needle speed at SPEED 100 (the sketch's and the fake rig's) */
 static float    opt_low_margin = 40.0f;
 static const char *opt_trace_dir = "/data/puncture/trace";
 static int      opt_trace_after = 300;   /* samples traced after a stop */
 static int      opt_verbose = 0;
 static detector_params_t dparams;
+static rules_params_t rparams;
 
 /* ---------- shared between threads ---------- */
 
@@ -146,13 +162,15 @@ static void event(const char *fmt, ...)
 
 /* ---------- trace: written by the tick thread, saved by the logger ---------- */
 
-enum { TR_MARK_CONTACT = 1, TR_MARK_GIVE = 2, TR_MARK_CLICK = 4, TR_MARK_LIMIT = 8 };
+enum { TR_MARK_CONTACT = 1, TR_MARK_GIVE = 2, TR_MARK_CLICK = 4, TR_MARK_LIMIT = 8, TR_MARK_OBSTRUCT = 16,
+       TR_MARK_LOST = 32, TR_MARK_TARGET = 64 };
 
 typedef struct {
     uint32_t run, rig_ms;
     int32_t  force, piezo;
     float    smoothed, baseline;
-    int32_t  press_um;         /* estimated press since contact, micrometres */
+    float    slope;            /* obstruction slope, counts/mm (0 until its window opens) */
+    int32_t  press_um;         /* estimated depth past contact, micrometres */
     int32_t  note;             /* the planner's note (the AI's prediction), -1 = none */
     int16_t  speed, proposal;  /* the speed in force, and the planner's proposal */
     uint8_t  state, hold, contact, mark, stop, pad[3];
@@ -190,15 +208,17 @@ static void trace_save(void)
             if (tr.f == NULL) {
                 fprintf(stderr, "guard: trace %s: %s\n", path, strerror(errno));
             } else {
-                fprintf(tr.f, "# puncture guard trace: run %u, resting load %.1f, top speed %.2f mm/s at SPEED 100\n"
-                              "rig_ms,force,piezo,smoothed,press_um,contact,state,hold,speed,proposal,note,mark,stop\n",
-                        r->run, (double)r->baseline, (double)opt_top_mm_s);
+                fprintf(tr.f, "# puncture guard trace: run %u, resting load %.1f, top speed %.2f mm/s at SPEED 100, "
+                              "target %.2f mm past contact, force ceiling %d\n"
+                              "rig_ms,force,piezo,smoothed,press_um,contact,state,hold,speed,proposal,note,mark,stop,slope\n",
+                        r->run, (double)r->baseline, (double)opt_top_mm_s, (double)rparams.depth_mm,
+                        rparams.force_limit);
             }
         }
         if (tr.f) {
-            fprintf(tr.f, "%u,%d,%d,%.1f,%d,%u,%u,%u,%d,%d,%d,%u,%u\n", r->rig_ms, (int)r->force, (int)r->piezo,
+            fprintf(tr.f, "%u,%d,%d,%.1f,%d,%u,%u,%u,%d,%d,%d,%u,%u,%.0f\n", r->rig_ms, (int)r->force, (int)r->piezo,
                     (double)r->smoothed, (int)r->press_um, r->contact, r->state, r->hold, r->speed, r->proposal,
-                    (int)r->note, r->mark, r->stop);
+                    (int)r->note, r->mark, r->stop, (double)r->slope);
         }
         tr.tail++;
     }
@@ -267,15 +287,16 @@ static struct {
     float    baseline;
 
     /* this run */
-    detector_t det;
-    int      give_pending, limit_pending, low_count;
+    rules_t  rules;            /* the stop rules, with the detector inside (rules.det) */
+    int      give_pending, limit_pending, obstruct_pending, lost_pending, target_pending, low_count;
     int      rig_running_seen; /* the rig has reported itself unlatched in this run */
     int      rig_halt_pending; /* ...and has since reported itself latched */
     int      rig_halt_state;
     uint64_t resume_ns;        /* when RESUME was last sent in this run */
     int      resumes;          /* RESUMEs sent in this run */
-    double   press_mm;         /* estimated travel since contact */
+    double   travel_mm;        /* estimated travel since ARM */
     int      trace_after;      /* samples still to trace after a stop */
+    int      said_rising;      /* ARM refused while the needle rises: said once */
 
     /* last run */
     float    give_from, give_to;
@@ -342,8 +363,15 @@ static void stop_run(uint32_t why, const char *text)
     t.last_stop = why;
     t.stops[why]++;
     t.trace_after = opt_trace_after;
-    event("STOP (%s); force %d, peak %.0f, resting %.0f%s", text, (int)t.latest.force_raw, t.det.peak,
-          t.baseline, rc == EOK ? "" : "; /dev/needle refused the write, the rig's cut-out will halt it");
+    const rules_t *r = &t.rules;
+    if (r->det.touching) {
+        event("STOP (%s); %.2f mm past contact, force %d, slope %.0f counts/mm, resting %.0f%s", text,
+              (double)r->press, (int)t.latest.force_raw, (double)r->slope, t.baseline,
+              rc == EOK ? "" : "; /dev/needle refused the write, the rig's cut-out will halt it");
+    } else {
+        event("STOP (%s); before contact, force %d, resting %.0f%s", text, (int)t.latest.force_raw, t.baseline,
+              rc == EOK ? "" : "; /dev/needle refused the write, the rig's cut-out will halt it");
+    }
 }
 
 static void baseline_reset(void)
@@ -360,15 +388,16 @@ static void trace_row(const puncture_sample_t *s, uint8_t mark)
     r->rig_ms = s->rig_ms;
     r->force = s->force_raw;
     r->piezo = s->piezo_raw;
-    r->smoothed = t.det.smoothed;
+    r->smoothed = t.rules.det.smoothed;
     r->baseline = t.baseline;
-    r->press_um = (int32_t)(t.press_mm * 1000.0);
+    r->slope = t.rules.slope;
+    r->press_um = (int32_t)(t.rules.press * 1000.0f);
     r->note = atomic_load_explicit(&sh.proposal_note, memory_order_relaxed);
     r->speed = (int16_t)t.speed_sent;
     r->proposal = (int16_t)atomic_load_explicit(&sh.proposal, memory_order_relaxed);
     r->state = (uint8_t)t.state;
     r->hold = (uint8_t)t.hold;
-    r->contact = (uint8_t)t.det.touching;
+    r->contact = (uint8_t)t.rules.det.touching;
     r->mark = mark;
     r->stop = (uint8_t)t.last_stop;
     atomic_store_explicit(&tr_head, h + 1, memory_order_release);
@@ -395,7 +424,7 @@ static void handle_sample(const puncture_sample_t *s)
     if (t.state != GUARD_ADVANCE && t.state != GUARD_HOLD) {
         if (t.state == GUARD_STOPPED && t.trace_after > 0) {
             t.trace_after--;
-            detector_feed(&t.det, s->rig_ms, s->force_raw, s->piezo_raw);   /* keeps the smoothed column */
+            detector_feed(&t.rules.det, s->rig_ms, s->force_raw, s->piezo_raw);   /* keeps the smoothed column */
             trace_row(s, 0);
         }
         return;
@@ -410,28 +439,44 @@ static void handle_sample(const puncture_sample_t *s)
             t.rig_halt_state = s->rig_state;
         }
     }
-    int ev = detector_feed(&t.det, s->rig_ms, s->force_raw, s->piezo_raw);
-    if (ev & DET_EV_CONTACT) {
-        event("contact: smoothed force %.0f, %.0f over the resting load", t.det.smoothed,
-              t.det.smoothed - t.baseline);
+    rules_t *r = &t.rules;
+    int ev = rules_feed(r, s->rig_ms, s->force_raw, s->piezo_raw, (float)t.travel_mm);
+    if (ev & RULE_EV_CONTACT) {
+        event("contact: smoothed force %.0f, %.0f over the resting load; depth counts from here", r->det.smoothed,
+              r->det.smoothed - t.baseline);
     }
-    if (ev & DET_EV_CLICK) {
+    if (ev & RULE_EV_CLICK) {
         event("piezo click (%d)", (int)s->piezo_raw);
     }
-    if (ev & DET_EV_GIVE) {
-        t.give_pending = 1;
+    if (ev & RULE_EV_GIVE) {
+        if (rparams.give_stop) {
+            t.give_pending = 1;
+        } else {
+            event("give seen (not a stop rule: -g is off): force fell from %.0f to %.0f, %.2f mm past contact",
+                  r->det.give_from, r->det.give_to, (double)r->press);
+        }
     }
-    if (s->force_raw >= opt_force_limit) {
+    if (ev & RULE_EV_LIMIT) {
         t.limit_pending = 1;
+    }
+    if (ev & RULE_EV_OBSTRUCT) {
+        t.obstruct_pending = 1;
+    }
+    if (ev & RULE_EV_LOST) {
+        t.lost_pending = 1;
+    }
+    if (ev & RULE_EV_TARGET) {
+        t.target_pending = 1;
     }
     if (t.baseline > opt_low_margin && (float)s->force_raw < t.baseline - opt_low_margin) {
         t.low_count++;
     } else {
         t.low_count = 0;
     }
-    trace_row(s, (uint8_t)(((ev & DET_EV_CONTACT) ? TR_MARK_CONTACT : 0) | ((ev & DET_EV_GIVE) ? TR_MARK_GIVE : 0) |
-                           ((ev & DET_EV_CLICK) ? TR_MARK_CLICK : 0) |
-                           (s->force_raw >= opt_force_limit ? TR_MARK_LIMIT : 0)));
+    trace_row(s, (uint8_t)(((ev & RULE_EV_CONTACT) ? TR_MARK_CONTACT : 0) | ((ev & RULE_EV_GIVE) ? TR_MARK_GIVE : 0) |
+                           ((ev & RULE_EV_CLICK) ? TR_MARK_CLICK : 0) | ((ev & RULE_EV_LIMIT) ? TR_MARK_LIMIT : 0) |
+                           ((ev & RULE_EV_OBSTRUCT) ? TR_MARK_OBSTRUCT : 0) | ((ev & RULE_EV_LOST) ? TR_MARK_LOST : 0) |
+                           ((ev & RULE_EV_TARGET) ? TR_MARK_TARGET : 0)));
 }
 
 static int do_command(int cmd, uint64_t now)
@@ -450,17 +495,28 @@ static int do_command(int cmd, uint64_t now)
             event("ARM refused: resting load not measured yet (%d samples)", t.bl_n);
             return EAGAIN;
         }
+        if (t.latest.rig_state >= 0 && (t.latest.rig_state & RIG_ST_RISING)) {
+            /* HOME is raising the needle (8 mm/s on the rig: about 5.6 s from 45 mm). The resting
+             * load is measured afresh once it is up; the operator's arm is retried. */
+            baseline_reset();
+            if (!t.said_rising) {
+                event("ARM refused: the needle is still rising to its start");
+                t.said_rising = 1;
+            }
+            return EAGAIN;
+        }
         if (t.latest.rig_state >= 0 && !(t.latest.rig_state & RIG_ST_AT_START)) {
-            /* The rig says the needle is not at its start: the HOME was lost on the way
-             * (the serial link garbles some lines). Send it again and measure the resting
-             * load afresh; the operator's arm is retried. */
+            /* The rig says the needle is not at its start and not rising: the HOME was lost on
+             * the way (the serial link garbles some lines). Send it again and measure the
+             * resting load afresh; the operator's arm is retried. */
             needle_write("HOME\n");
             baseline_reset();
             event("ARM refused: the needle is not at its start; HOME sent again");
             return EAGAIN;
         }
+        t.said_rising = 0;
         t.baseline = (float)t.bl_sum / (float)t.bl_n;
-        detector_reset(&t.det, &dparams, t.baseline);
+        rules_reset(&t.rules, &rparams, &dparams, t.baseline);
         int rc = needle_write("RESUME\n");
         if (rc != EOK) {
             event("ARM refused: /dev/needle: %s", strerror(rc));
@@ -468,16 +524,17 @@ static int do_command(int cmd, uint64_t now)
         }
         t.speed_sent = 0;
         t.want_speed = 0;
-        t.give_pending = t.limit_pending = t.low_count = 0;
+        t.give_pending = t.limit_pending = t.obstruct_pending = t.lost_pending = t.target_pending = t.low_count = 0;
         t.rig_running_seen = t.rig_halt_pending = 0;
         t.resume_ns = now;
         t.resumes = 1;
-        t.press_mm = 0.0;
+        t.travel_mm = 0.0;
         t.last_stop = GUARD_STOP_NONE;
         t.run++;
         t.run_start_ns = now;
         t.state = GUARD_ADVANCE;
-        event("run %u armed: resting load %.0f", t.run, t.baseline);
+        event("run %u armed: resting load %.0f; target %.2f mm past contact, ceiling %d", t.run, t.baseline,
+              (double)rparams.depth_mm, rparams.force_limit);
         return EOK;
     }
     case GUARD_CMD_HOME: {
@@ -491,8 +548,9 @@ static int do_command(int cmd, uint64_t now)
             return rc;
         }
         t.state = GUARD_IDLE;
+        t.said_rising = 0;
         baseline_reset();   /* measure the resting load afresh with the needle up */
-        event("HOME: needle raised; idle");
+        event("HOME: the needle rises to its start; idle");
         return EOK;
     }
     case GUARD_CMD_STOP: {
@@ -524,25 +582,30 @@ static void publish(int must)
     st->hold = (t.state == GUARD_HOLD) ? t.hold : 0;
     st->last_stop = t.last_stop;
     st->run = t.run;
-    st->contact = (uint32_t)t.det.touching && (t.state != GUARD_IDLE);
+    st->contact = (uint32_t)t.rules.det.touching && (t.state != GUARD_IDLE);
     st->speed = t.want_speed;
     st->proposal = atomic_load(&sh.proposal);
     st->force = t.have_latest ? t.latest.force_raw : -1;
-    st->smoothed = t.det.smoothed;
+    st->smoothed = t.rules.det.smoothed;
     st->baseline = (t.state == GUARD_IDLE && t.bl_n) ? (float)t.bl_sum / (float)t.bl_n : t.baseline;
-    st->peak = t.det.peak;
+    st->peak = t.rules.det.peak;
     st->give_from = t.give_from;
     st->give_to = t.give_to;
     st->give_after_contact_ms = t.give_after_contact_ms;
     st->stops_give = t.stops[GUARD_STOP_GIVE];
     st->stops_limit = t.stops[GUARD_STOP_LIMIT];
-    st->stops_sensor = t.stops[GUARD_STOP_SENSOR];
+    st->stops_lost = t.stops[GUARD_STOP_LOST];
     st->stops_operator = t.stops[GUARD_STOP_OPERATOR];
     st->stops_timeout = t.stops[GUARD_STOP_TIMEOUT];
     st->stops_paused = t.stops[GUARD_STOP_PAUSED];
-    st->stops_depth = t.stops[GUARD_STOP_DEPTH];
+    st->stops_target = t.stops[GUARD_STOP_TARGET];
     st->stops_rig = t.stops[GUARD_STOP_RIG];
-    st->press_mm = (float)t.press_mm;
+    st->stops_obstruct = t.stops[GUARD_STOP_OBSTRUCT];
+    st->press_mm = t.rules.press;
+    st->target_mm = rparams.depth_mm;
+    st->force_limit = rparams.force_limit;
+    st->slope = t.rules.slope;
+    st->contact_force = t.rules.contact_force;
     st->holds = t.holds;
     st->ticks = t.ticks;
     st->late_ticks = t.late_ticks;
@@ -636,11 +699,16 @@ static void tick(void)
         hold |= GUARD_HOLD_NEEDLE_LINK;
     }
 
-    /* 4. Decide. First, how far the needle has pressed since contact: the
-     *    speed in force since the last tick, times the time since it. */
-    if (t.state == GUARD_ADVANCE && t.det.touching && t.speed_sent > 0) {
-        t.press_mm += (double)t.speed_sent / 100.0 * opt_top_mm_s * (double)t.gap_ns / 1e9;
+    /* 4. Decide. First, how far the needle has travelled since ARM: the speed
+     *    in force since the last tick, times the time since it. Depth past
+     *    contact is the travel since contact (rules.h). */
+    if (t.state == GUARD_ADVANCE && t.speed_sent > 0) {
+        t.travel_mm += (double)t.speed_sent / 100.0 * opt_top_mm_s * (double)t.gap_ns / 1e9;
+        if (rules_travel(&t.rules, (float)t.travel_mm) & RULE_EV_TARGET) {
+            t.target_pending = 1;
+        }
     }
+    int own = t.lost_pending || t.limit_pending || t.obstruct_pending || t.give_pending || t.target_pending;
     if (t.state == GUARD_ADVANCE || t.state == GUARD_HOLD) {
         if (age != UINT64_MAX && age / 1000 > t.max_age_us && !(hold & (GUARD_HOLD_FORCE_STALE | GUARD_HOLD_FORCE_LINK))) {
             t.max_age_us = (uint32_t)(age / 1000);
@@ -664,37 +732,44 @@ static void tick(void)
                 t.resume_ns = now;
                 event("the rig is still latched: RESUME sent again (%d of %d)", t.resumes, RESUME_TRIES);
             }
-        } else if (t.rig_halt_pending && !t.give_pending) {
+        } else if (t.rig_halt_pending && !own) {
             char why[120];
             snprintf(why, sizeof(why), "the rig halted the needle itself: %s%s",
                      (t.rig_halt_state & RIG_ST_CUTOUT) ? "its cut-out (QNX silent 150 ms)"
                      : (t.rig_halt_state & RIG_ST_BUTTON) ? "its stop button" : "latched",
                      t.gap_ns > (uint64_t)opt_pause_ms * NS_PER_MS ? "; the guard had been paused" : "");
             stop_run(GUARD_STOP_RIG, why);
-        } else if (t.give_pending) {
-            t.give_from = t.det.give_from;
-            t.give_to = t.det.give_to;
-            t.give_after_contact_ms = t.det.give_ms - t.det.contact_ms;
-            if (t.low_count > 0) {
-                stop_run(GUARD_STOP_SENSOR, "the force fell below the resting load: sensor fault?");
-            } else {
-                stop_run(GUARD_STOP_GIVE, "the skin gave");
-                event("give: force fell from %.0f to %.0f (%.0f%% of the rise), %u ms after contact",
-                      t.give_from, t.give_to, 100.0f * (t.give_from - t.give_to) / (t.give_from - t.baseline),
-                      t.give_after_contact_ms);
-            }
+        } else if (t.lost_pending || (t.give_pending && t.low_count > 0)) {
+            char why[120];
+            snprintf(why, sizeof(why), "signal lost after contact: under %.0f counts over the resting load for over %d ms",
+                     (double)rparams.lost_counts, rparams.lost_ms);
+            stop_run(GUARD_STOP_LOST, why);
         } else if (t.limit_pending) {
-            stop_run(GUARD_STOP_LIMIT, "force limit");
-        } else if (t.press_mm > opt_press_mm) {
             char why[80];
-            snprintf(why, sizeof(why), "pressed about %.1f mm without a give", t.press_mm);
-            stop_run(GUARD_STOP_DEPTH, why);
+            snprintf(why, sizeof(why), "force ceiling: a reading reached %d", rparams.force_limit);
+            stop_run(GUARD_STOP_LIMIT, why);
+        } else if (t.obstruct_pending) {
+            char why[120];
+            snprintf(why, sizeof(why), "obstruction: the force climbed %.0f counts/mm over %.2f mm of travel (rule: over %.0f)",
+                     (double)t.rules.slope, (double)rparams.obstruct_window_mm, (double)rparams.obstruct_slope);
+            stop_run(GUARD_STOP_OBSTRUCT, why);
+        } else if (t.give_pending) {
+            const detector_t *d = &t.rules.det;
+            t.give_from = d->give_from;
+            t.give_to = d->give_to;
+            t.give_after_contact_ms = d->give_ms - d->contact_ms;
+            stop_run(GUARD_STOP_GIVE, "the layer gave");
+            event("give: force fell from %.0f to %.0f (%.0f%% of the rise), %u ms after contact",
+                  t.give_from, t.give_to, 100.0f * (t.give_from - t.give_to) / (t.give_from - t.baseline),
+                  t.give_after_contact_ms);
         } else if (t.gap_ns > (uint64_t)opt_pause_ms * NS_PER_MS) {
             char why[80];
             snprintf(why, sizeof(why), "the guard was paused for %.0f ms", (double)t.gap_ns / 1e6);
             stop_run(GUARD_STOP_PAUSED, why);
+        } else if (t.target_pending) {
+            stop_run(GUARD_STOP_TARGET, "target depth reached");
         } else if (now - t.run_start_ns > (uint64_t)opt_run_ms * NS_PER_MS) {
-            stop_run(GUARD_STOP_TIMEOUT, "run too long without a give");
+            stop_run(GUARD_STOP_TIMEOUT, "run too long");
         } else if (hold) {
             if (t.state != GUARD_HOLD || hold != t.hold) {
                 char why[160];
@@ -715,7 +790,7 @@ static void tick(void)
             }
             t.state = GUARD_ADVANCE;
             t.hold = 0;
-            int cap = t.det.touching ? opt_contact_cap : opt_max_speed;
+            int cap = t.rules.det.touching ? opt_contact_cap : opt_max_speed;
             int v = atomic_load(&sh.proposal);
             t.want_speed = v < 0 ? 0 : v > cap ? cap : v;
         }
@@ -840,29 +915,40 @@ static int open_retry(const char *path, int flags)
 static void usage(void)
 {
     fprintf(stderr,
-            "usage: guard [-P prio] [-r period_us] [-S stale_ms] [-A planner_ms] [-G pause_ms] [-L force_limit]\n"
-            "             [-c contact_cap] [-V max_speed] [-T run_ms] [-X top_mm_s] [-D press_mm]\n"
-            "             [-n smooth] [-d contact_delta]\n"
-            "             [-m min_rise] [-f drop_frac] [-w window_ms] [-l low_margin] [-t trace_dir|-] [-v]\n");
+            "usage: guard [-P prio] [-r period_us] [-S stale_ms] [-A planner_ms] [-G pause_ms]\n"
+            "             [-c contact_cap] [-V max_speed] [-T run_ms] [-X top_mm_s]\n"
+            "             [-D depth_mm] [-L force_limit] [-O obstruct_slope] [-W obstruct_window_mm]\n"
+            "             [-F obstruct_from_mm] [-z lost_counts] [-Z lost_ms]\n"
+            "             [-n smooth] [-d contact_delta] [-g] [-j give_from_mm] [-m min_rise]\n"
+            "             [-f drop_frac] [-w window_ms] [-l low_margin] [-t trace_dir|-] [-v]\n"
+            "  counts are raw readings of the force sensor (1 kOhm divider); depths are mm past contact\n");
 }
 
 int main(int argc, char *argv[])
 {
     detector_default_params(&dparams);
+    rules_default_params(&rparams);
     int c;
-    while ((c = getopt(argc, argv, "P:r:S:A:G:L:c:V:T:X:D:n:d:m:f:w:l:t:v")) != -1) {
+    while ((c = getopt(argc, argv, "P:r:S:A:G:L:c:V:T:X:D:O:W:F:z:Z:n:d:gj:m:f:w:l:t:v")) != -1) {
         switch (c) {
         case 'P': opt_prio = atoi(optarg); break;
         case 'r': opt_period_us = atoi(optarg); break;
         case 'S': opt_stale_ms = atoi(optarg); break;
         case 'A': opt_planner_ms = atoi(optarg); break;
         case 'G': opt_pause_ms = atoi(optarg); break;
-        case 'L': opt_force_limit = atoi(optarg); break;
+        case 'L': rparams.force_limit = atoi(optarg); break;
         case 'c': opt_contact_cap = atoi(optarg); break;
         case 'V': opt_max_speed = atoi(optarg); break;
         case 'T': opt_run_ms = atoi(optarg); break;
         case 'X': opt_top_mm_s = (float)atof(optarg); break;
-        case 'D': opt_press_mm = (float)atof(optarg); break;
+        case 'D': rparams.depth_mm = (float)atof(optarg); break;
+        case 'O': rparams.obstruct_slope = (float)atof(optarg); break;
+        case 'W': rparams.obstruct_window_mm = (float)atof(optarg); break;
+        case 'F': rparams.obstruct_from_mm = (float)atof(optarg); break;
+        case 'z': rparams.lost_counts = (float)atof(optarg); break;
+        case 'Z': rparams.lost_ms = atoi(optarg); break;
+        case 'g': rparams.give_stop = 1; break;
+        case 'j': rparams.give_from_mm = (float)atof(optarg); break;
         case 'n': dparams.smooth_n = atoi(optarg); break;
         case 'd': dparams.contact_delta = (float)atof(optarg); break;
         case 'm': dparams.min_rise = (float)atof(optarg); break;
@@ -960,11 +1046,16 @@ int main(int argc, char *argv[])
         return EXIT_FAILURE;
     }
 
-    event("guard up: tick every %d us at priority %d; stale %d ms, planner %d ms, force limit %d, "
-          "contact cap %d%%, press %.1f mm; detector smooth %d, contact +%.0f, rise %.0f, fall %.0f%% in %d ms",
-          opt_period_us, opt_prio, opt_stale_ms, opt_planner_ms, opt_force_limit, opt_contact_cap, opt_press_mm,
-          dparams.smooth_n, dparams.contact_delta, dparams.min_rise, dparams.drop_frac * 100.0f,
-          dparams.window_ms);
+    event("guard up: tick every %d us at priority %d; stale %d ms, planner %d ms, contact cap %d%%",
+          opt_period_us, opt_prio, opt_stale_ms, opt_planner_ms, opt_contact_cap);
+    event("stop rules: contact at +%.0f counts (smoothed over %d); target %.2f mm past contact; ceiling %d",
+          dparams.contact_delta, dparams.smooth_n, (double)rparams.depth_mm, rparams.force_limit);
+    event("stop rules: obstruction over %.0f counts/mm across %.2f mm, from %.2f mm past contact; "
+          "signal lost under +%.0f for over %d ms", (double)rparams.obstruct_slope, (double)rparams.obstruct_window_mm,
+          (double)rparams.obstruct_from_mm, (double)rparams.lost_counts, rparams.lost_ms);
+    event("give detector: %s; rise %.0f, fall %.0f%% in %d ms, from %.2f mm past contact",
+          rparams.give_stop ? "a stop rule (-g)" : "off (gives are logged, not stopped on)", dparams.min_rise,
+          dparams.drop_frac * 100.0f, dparams.window_ms, (double)rparams.give_from_mm);
     needle_write("STOP\n");   /* start from a stopped needle */
     t.state = GUARD_IDLE;
 

@@ -13,14 +13,19 @@ decision through the same bridge and the same line protocol as with the real Uno
   --no-bridge   the same, but prints the port and leaves the bridge to you
   --tcp      no bridge: listens on the two ports itself, as bridge/fake_rig.py does
 
-The physics and the protocol are bridge/fake_rig.py's. On top of them this file adds
-what the real Uno has and the fake rig does not (arduino/puncture_rig/puncture_rig.ino):
-the stop button (rig_state bit 8), the travel limit (20 mm), the force ceiling (1000
-counts), the RGB LED and the LCD; a choice of skin; and faults switched from the page.
+The physics and the protocol are bridge/fake_rig.py's: the skin as the rig measured it on
+11 Dec 2026 (no force in air, a sharp contact, then a steady climb as the silicone grips the
+needle and is dragged down with it, never a drop; the servo moving in small jumps; HOME
+rising at 8 mm/s). On top of them this file adds what the real Uno has and the fake rig does
+not (arduino/puncture_rig/puncture_rig.ino): the stop button (rig_state bit 8), the travel
+limit (20 mm here), the rig's force ceiling (1000 counts), the RGB LED and the LCD; a choice
+of skin; a hard layer under the skin (a coin), switched on and off from the page; and faults.
 
 The page (sim/page/index.html), served by this program, shows the needle going into
-the skin, the force curve with its peak and drop, the piezo's pop, the LED, and when
-and why the needle stopped. Every count on it is a count; nothing is timed.
+the skin, the force curve, the contact point and the target depth past it, the hard layer,
+the LED, and when and where the needle stopped. QNX tells the rig only STOP, so the page
+says where the tip was when it stopped (its depth past first touch, against the guard's
+default 5 mm target), not why. Every count on it is a count; nothing is timed.
 
 Faults, from the page (and by signal, as with the fake rig, so scripts/fault-tests.sh
 can run against the simulator with RIG_PID set to this program's process id):
@@ -60,15 +65,18 @@ BRIDGE = os.path.join(ROOT, "bridge", "bridge.py")
 ST_LATCHED, ST_CUTOUT, ST_MOVING, ST_BUTTON, ST_AT_START = 0x1, 0x2, 0x4, 0x8, 0x10
 
 SKINS = {
-    "practice": ("Practice skin", "3 mm silicone: the force rises, peaks, and drops sharply when it gives"),
-    "soft": ("Soft, no clear peak", "the force rolls over and slides down slowly: no sharp drop to see"),
-    "tough": ("Tough, never gives", "the force keeps rising: there is no give to find"),
-    "varied": ("Different each run", "practice skin with its depth, stiffness and friction varied per run"),
+    "practice": ("Practice skin", "3 mm silicone, as the rig measured it: a sharp contact, then the force climbs "
+                                  "for as long as the needle moves"),
+    "stiff": ("Stiff skin", "climbs nearly twice as steeply: the target needs nearly the ceiling, so the AI slows "
+                            "early and the ceiling may end the run"),
+    "varied": ("Different each run", "practice skin with its height, stiffness and curve varied per run"),
 }
+LAYER_MM = 3.0   # the hard layer's depth past first touch when switched on from the page (unless --obstruct-mm)
 
 # The rig's halt reasons (fake_rig's own two, and the sketch's others) and their kinds.
 HALT_KINDS = (("STOP from QNX", "qnx"), ("CUT-OUT", "cutout"), ("stop button", "button"),
               ("travel limit", "limit"), ("force ceiling", "ceiling"))
+ST_RISING = 0x20
 
 
 def halt_kind(why):
@@ -78,50 +86,23 @@ def halt_kind(why):
     return "other"
 
 
-def make_skin(a, kind):
+def make_skin(a, kind, layer_mm=0.0):
     """A skin for one run. The practice skin is the fake rig's, so its options still apply."""
-    skin = {"contact": a.contact_mm, "stretch": a.break_mm, "peak": a.peak, "friction": a.friction, "kind": kind}
-    if kind == "soft":
-        # Rises to a lower peak, then the needle slides through over 3 mm: the force falls slowly.
-        skin.update(peak=a.peak * 0.55, give_mm=3.0)
-    elif kind == "tough":
-        # Stiffer and never tears: the force climbs past the guard's limit and the rig's ceiling.
-        skin.update(stretch=8.0, peak=1100.0, gives=False)
+    skin = fake_rig.plain_skin(a)
+    skin.update(kind=kind, layer=layer_mm)
+    if kind == "stiff":
+        skin.update(k=a.drag_k * 1.85)   # about 590 counts at 5 mm past first touch
     return skin
 
 
 class SimPhantom(Phantom):
-    """The fake rig's phantom, with two more kinds of skin and the skin's shape for the drawing."""
-
-    def skin_force(self, depth):
-        k = self.skin
-        if not k.get("gives", True):
-            if depth <= 0:
-                return 0.0
-            frac = depth / k["stretch"]
-            return k["peak"] * (0.6 * frac + 0.4 * frac * frac)
-        was = self.punctured
-        force = super().skin_force(depth)
-        give_mm = k.get("give_mm", 0.0)
-        if give_mm > 0 and self.punctured:
-            if not was:
-                self.click_left = 0  # a slow give makes no pop
-            past = depth - k["stretch"]
-            force = k["friction"] + (k["peak"] - k["friction"]) * max(0.0, 1.0 - past / give_mm)
-        return force
+    """The fake rig's phantom, with the skin's shape for the drawing."""
 
     def tent(self):
-        """How far, in mm, the skin is pushed down ahead of the tip (for the drawing)."""
-        k = self.skin
-        depth = self.pos - k["contact"]
-        if depth <= 0:
-            return 0.0
-        if not k.get("gives", True) or not self.punctured:
-            return depth
-        give_mm = k.get("give_mm", 0.0)
-        if give_mm > 0:
-            return max(0.0, k["stretch"] * (1.0 - (depth - k["stretch"]) / give_mm))
-        return 0.0
+        """How far, in mm, the skin is dragged down with the tip (for the drawing): the silicone
+        grips the needle, so the skin goes down with it, less than the tip does."""
+        d = self.depth()
+        return 0.0 if d <= 0 else min(0.55 * d, 6.0)
 
 
 class SimRig(Rig):
@@ -131,8 +112,10 @@ class SimRig(Rig):
 
     def __init__(self, a):
         self.skin_choice = a.skin or ("varied" if a.vary else "practice")
+        self.layer_on = a.obstruct_mm > 0
+        self.layer_mm = a.obstruct_mm if a.obstruct_mm > 0 else LAYER_MM
         super().__init__(a)
-        self.ph = SimPhantom(a, self.next_skin())
+        self.ph = SimPhantom(a, self.next_skin(), self.rng)
         self.halt_kind = None          # None until the first halt: the Uno's power-up latch
         self.last_halt = None
         self.faults_silent = False
@@ -167,14 +150,13 @@ class SimRig(Rig):
 
     def describe_skin(self, skin):
         label = SKINS.get(skin.get("kind"), ("Skin", ""))[0]
-        if not skin.get("gives", True):
-            return f"{label}: touches at {skin['contact']:.2f} mm, never gives"
         return f"{label}: {super().describe_skin(skin)}"
 
     def next_skin(self):
-        if self.skin_choice == "varied":
-            return dict(self.varied_skin(), kind="varied")
-        return make_skin(self.a, self.skin_choice)
+        layer = self.layer_mm if getattr(self, "layer_on", False) else 0.0
+        if getattr(self, "skin_choice", "practice") == "varied":
+            return dict(self.varied_skin(), kind="varied", layer=layer)
+        return make_skin(self.a, getattr(self, "skin_choice", "practice"), layer)
 
     def run_record(self):
         rec = super().run_record()
@@ -195,16 +177,18 @@ class SimRig(Rig):
     def note_halt(self, kind, why, moving):
         self.halt_kind = kind
         self.counts["halt_" + kind] += 1
-        ph = self.ph
-        past = None if ph.puncture_pos is None else ph.pos - ph.puncture_pos
-        missed = past is not None and past > self.a.nogo_mm
+        ph, a = self.ph, self.a
+        d = ph.depth()
+        touched = d > 0
+        missed = touched and d > a.target_mm + a.nogo_mm
         if missed and moving:
             self.counts["missed"] += 1
-        self.last_halt = {"kind": kind, "why": why, "run": getattr(ph, "run_ordinal", None), "pos": round(ph.pos, 3),
-                          "moving": moving, "gave": ph.puncture_pos is not None,
-                          "past_give": None if past is None else round(past, 3), "missed": missed,
-                          "skin": ph.skin.get("kind", "practice"), "skin_gives": ph.skin.get("gives", True),
-                          "t": round(self.sim_t, 3)}
+        layer = ph.skin.get("layer", 0.0)
+        self.last_halt = {"kind": kind, "why": why, "run": getattr(ph, "run_ordinal", None), "pos": round(ph.tip, 3),
+                          "moving": moving, "touched": touched, "depth": round(d, 3) if touched else None,
+                          "past_target": round(d - a.target_mm, 3) if touched else None, "missed": missed,
+                          "layer": layer or None, "into_layer": round(d - layer, 3) if layer and d > layer else None,
+                          "skin": ph.skin.get("kind", "practice"), "t": round(self.sim_t, 3)}
         self.mark("halt", halt=kind, moving=moving)
 
     def press_button(self):
@@ -241,7 +225,7 @@ class SimRig(Rig):
                     self.run_started = False
                     self.mark("resume")
 
-    # Called with the lock held (HOME from QNX).
+    # Called with the lock held, when HOME has raised the needle to its start.
     def new_run(self):
         super().new_run()
         self.counts["homes"] += 1
@@ -260,6 +244,8 @@ class SimRig(Rig):
             s |= ST_MOVING
         if self.ph.pos <= 0.0:
             s |= ST_AT_START
+        if self.homing:
+            s |= ST_RISING
         return s
 
     def quiet_too_long(self, now):
@@ -294,15 +280,17 @@ class SimRig(Rig):
                 elif ph.pos >= a.travel_limit_mm:
                     ph.pos = a.travel_limit_mm
                     self.halt("travel limit")
-            if not getattr(ph, "marked_contact", False) and ph.pos > ph.skin["contact"]:
+            d = ph.depth()
+            if not getattr(ph, "marked_contact", False) and d > 0 and not self.homing:
                 ph.marked_contact = True
                 self.mark("contact")
-            if not getattr(ph, "marked_give", False) and ph.punctured:
-                ph.marked_give = True
-                self.counts["gives"] += 1
-                self.mark("give", pop=ph.click_left > 0)
+            layer = ph.skin.get("layer", 0.0)
+            if layer and not getattr(ph, "marked_layer", False) and d > layer and not self.homing:
+                ph.marked_layer = True
+                self.counts["layer_hits"] += 1
+                self.mark("layer")
             self.sample_no += 1
-            self.samples.append((self.sample_no, round(self.sim_t, 3), force, piezo, round(ph.pos, 3),
+            self.samples.append((self.sample_no, round(self.sim_t, 3), force, piezo, round(ph.tip, 3),
                                  self.state_bits(), self.speed, round(ph.tent(), 3)))
         return force, piezo
 
@@ -310,15 +298,26 @@ class SimRig(Rig):
     def set_skin(self, kind):
         with self.lock:
             self.skin_choice = kind
-            label = SKINS[kind][0]
-            if self.latched and self.ph.pos <= 0.0:
-                unplugged = self.ph.unplugged
-                self.ph = SimPhantom(self.a, self.next_skin())
-                self.ph.unplugged = unplugged
-                self.log(f"skin changed: {self.describe_skin(self.ph.skin)}")
-                return "now"
-            self.log(f"skin chosen for the next run: {label} (after the next HOME)")
-            return "next run"
+            return self.renew(f"skin chosen for the next run: {SKINS[kind][0]}")
+
+    def set_layer(self, on):
+        """The hard layer under the skin (a coin), from the page."""
+        with self.lock:
+            if self.layer_on == on:
+                return "unchanged"
+            self.layer_on = on
+            return self.renew(f"hard layer {f'{self.layer_mm:g} mm past first touch' if on else 'taken out'}")
+
+    # Called with the lock held: a new skin now if the needle is up, else at the next HOME.
+    def renew(self, what):
+        if self.latched and self.ph.pos <= 0.0 and not self.homing:
+            unplugged = self.ph.unplugged
+            self.ph = SimPhantom(self.a, self.next_skin(), self.rng)
+            self.ph.unplugged = unplugged
+            self.log(f"skin changed: {self.describe_skin(self.ph.skin)}")
+            return "now"
+        self.log(f"{what} (after the next HOME)")
+        return "next run"
 
     def set_fault(self, name, on):
         if name == "unplug":
@@ -349,10 +348,12 @@ class SimRig(Rig):
     def lcd(self, force):
         if not self.latched:
             what = f"MOVING {self.speed}%" if self.speed else "HELD"
+        elif self.homing:
+            what = "RAISING"
         else:
             what = {None: "WAITING FOR QNX", "qnx": "STOPPED BY QNX", "cutout": "CUT-OUT", "button": "STOP BUTTON",
                     "limit": "TRAVEL LIMIT", "ceiling": "FORCE CEILING"}.get(self.halt_kind, "HALTED")
-        pos = max(0.0, self.ph.pos)
+        pos = max(0.0, self.ph.tip)
         return [what[:16], f"F{force:4d} {int(pos):2d}.{int(pos * 10) % 10} mm"]
 
     def snapshot(self):
@@ -364,15 +365,16 @@ class SimRig(Rig):
             force = last[2] if last else 0
             history = [r for r in self.runs if r.get("moved")][-8:]
             current = self.run_record()
-            if current["moved"]:
+            if current["moved"] and not getattr(self.ph, "recorded", False):   # once HOME starts, it is in self.runs
                 history = history + [current]
             return {
                 "t": round(self.sim_t, 3),
-                "latched": self.latched, "speed": self.speed, "pos": round(self.ph.pos, 3),
+                "latched": self.latched, "speed": self.speed, "pos": round(self.ph.tip, 3), "rising": self.homing,
+                "depth": round(self.ph.depth(), 3) if self.ph.depth() > 0 else None,
                 "force": force, "bits": self.state_bits(), "led": self.led(), "lcd": self.lcd(force),
                 "halt_kind": self.halt_kind, "last_halt": self.last_halt, "run": self.run_no,
-                "skin": {"choice": self.skin_choice, "current": self.ph.skin.get("kind", "practice"),
-                         "gives": self.ph.skin.get("gives", True)},
+                "skin": {"choice": self.skin_choice, "current": self.ph.skin.get("kind", "practice")},
+                "layer": {"on": self.layer_on, "mm": self.layer_mm, "current": self.ph.skin.get("layer") or None},
                 "skins": [{"id": k, "label": v[0], "about": v[1]} for k, v in SKINS.items()],
                 "faults": {"unplug": bool(self.ph.unplugged), "pause": bool(self.force_paused),
                            "silent": self.faults_silent, "noisy": self.faults_noisy},
@@ -383,12 +385,15 @@ class SimRig(Rig):
                         "needle_link": self.needle_connected if self.link["mode"] == "tcp" else self.link["qnx_needle"]},
                 "link": self.link,
                 "limits": {"travel_limit_mm": self.a.travel_limit_mm, "force_ceiling": self.a.force_ceiling,
+                           "guard_ceiling": self.a.guard_ceiling, "target_mm": self.a.target_mm,
                            "nogo_mm": self.a.nogo_mm, "contact_mm": self.ph.skin["contact"],
                            "plate_mm": self.a.plate_mm, "cutout_ms": int(fake_rig.CUTOUT_S * 1000)},
                 "history": [{"run": r["moved"], "skin": r["skin"].get("kind", "practice"),
-                             "gave_at": None if r["gave_at"] is None else round(r["gave_at"], 2),
-                             "halted_at": round(r["halted_at"], 2), "halted_by": r["halted_by"], "kind": r.get("kind"),
-                             "past_give": None if r["past_give"] is None else round(r["past_give"], 3),
+                             "layer": r["skin"].get("layer") or None,
+                             "depth": None if r["depth"] is None else round(r["depth"], 2),
+                             "halted_by": r["halted_by"], "kind": r.get("kind"),
+                             "past_target": None if r["past_target"] is None else round(r["past_target"], 3),
+                             "into_layer": None if r["into_layer"] is None else round(r["into_layer"], 2),
                              "missed": r["missed"], "peak": r["peak"]} for r in history],
             }
 
@@ -461,6 +466,8 @@ def make_handler(rig, stop, a):
                 if body.get("skin") not in SKINS:
                     return self.reply(400, {"error": "unknown skin"})
                 rig.set_skin(body["skin"])
+            elif path == "/api/layer":
+                rig.set_layer(bool(body.get("on")))
             elif path == "/api/fault":
                 try:
                     rig.set_fault(str(body.get("fault")), bool(body.get("on")))
@@ -544,8 +551,10 @@ def build_parser():
     p.add_argument("--http-port", type=int, default=8600, help="port for the page (default 8600)")
     p.add_argument("--open", action="store_true", help="open the page in the default browser")
     p.add_argument("--skin", choices=list(SKINS), default=None, help="the first skin (default practice; varied with --vary)")
-    p.add_argument("--travel-limit-mm", type=float, default=20.0, help="the rig's own travel backstop (the sketch's 20 mm)")
+    p.add_argument("--travel-limit-mm", type=float, default=20.0,
+                   help="the rig's own travel backstop (20 mm here: first touch is at 4 mm; the sketch's is 80 mm)")
     p.add_argument("--force-ceiling", type=int, default=1000, help="the rig's own force backstop (the sketch's 1000)")
+    p.add_argument("--guard-ceiling", type=int, default=600, help="the guard's force ceiling, drawn on the page (guard -L)")
     return p
 
 
@@ -616,7 +625,7 @@ def main():
     fake_rig.print_summary(rig, a, "rig simulator summary")
     c = rig.counts
     print(f"halts: by QNX {c['halt_qnx']}, cut-out {c['halt_cutout']}, stop button {c['halt_button']}, "
-          f"travel limit {c['halt_limit']}, force ceiling {c['halt_ceiling']}; "
+          f"travel limit {c['halt_limit']}, force ceiling {c['halt_ceiling']}; tip met the hard layer {c['layer_hits']}; "
           f"command lines garbled {c['garbled']}, dropped while QNX was silent {c['silenced']}; "
           f"times this program stalled and caught up {c['sim_stalls']}")
     return 0

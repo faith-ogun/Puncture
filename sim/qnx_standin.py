@@ -9,15 +9,18 @@ the same line protocol (qnx/include/puncture_dev.h) so the simulator, the fake r
 the bridge can be tested on a Mac with no QNX running. It connects out to the force and
 needle ports, as rm_force and rm_needle do from inside QEMU, and for each run:
 
-  HOME, waits for the needle at its start, measures the resting load over 256 samples;
+  HOME, waits for the needle at its start (the rig raises it at 8 mm/s), measures the
+  resting load over 256 samples;
   RESUME (again every 100 ms, up to 5 times, while the rig stays latched);
   restates its command every 20 ms (STOP while latched, SPEED n while running), as rm_needle does;
-  asks 80% in free air, 40% once touching, 10% once the force falls from its peak (a fixed
-  rule in place of the AI planner);
+  asks 80% in free air, 40% once touching, slowing to 10% over the last 1.2 mm before the
+  target depth (a fixed rule in place of the AI planner);
   holds still while the force data is stale (25 ms) or below the resting load (unplugged);
-  STOPs on: the give (a copy of qnx/guard/detector.c's rule: a rise of 80 counts, then a
-  fall of 35% of it within 40 ms), the force limit (950), about 10 mm pressed without a
-  give, 20 s without a stop, or the rig halting the needle itself.
+  STOPs on a copy of qnx/guard/rules.c's rules: the target depth (5 mm past contact), the
+  force ceiling (600), an obstruction (the running peak of the force rising more than 200
+  counts per mm over 0.5 mm of travel, from 1 mm past contact), the signal lost after contact
+  (under 15 counts for more than 20 ms); or 20 s without a stop, or the rig halting the needle
+  itself.
 
 Standard library only.
 """
@@ -33,51 +36,91 @@ import time
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "bridge"))
 from fake_rig import checked, with_check  # noqa: E402
 
-ST_LATCHED, ST_CUTOUT, ST_MOVING, ST_BUTTON, ST_AT_START = 1, 2, 4, 8, 16
+ST_LATCHED, ST_CUTOUT, ST_MOVING, ST_BUTTON, ST_AT_START, ST_RISING = 1, 2, 4, 8, 16, 32
 
 
-class Detector:
-    """The give rule of qnx/guard/detector.c, on the rig's own clock."""
+class Rules:
+    """The stop rules of qnx/guard/rules.c (without the give, which is off there by default),
+    on the rig's own clock. Counts are raw readings through the 1 kOhm divider."""
 
-    def __init__(self, baseline, smooth_n=8, contact_delta=25.0, min_rise=80.0, drop_frac=0.35, window_ms=40):
+    def __init__(self, baseline, depth_mm=5.0, force_limit=600, obstruct_slope=200.0, window_mm=0.5,
+                 obstruct_from_mm=1.0, lost_counts=15.0, lost_ms=20, smooth_n=8, contact_delta=40.0):
         self.baseline = baseline
-        self.smooth_n, self.contact_delta, self.min_rise = smooth_n, contact_delta, min_rise
-        self.drop_frac, self.window_ms = drop_frac, window_ms
+        self.depth_mm, self.force_limit = depth_mm, force_limit
+        self.obstruct_slope, self.window_mm, self.obstruct_from_mm = obstruct_slope, window_mm, obstruct_from_mm
+        self.lost_counts, self.lost_ms, self.contact_delta = lost_counts, lost_ms, contact_delta
         self.ring = collections.deque(maxlen=smooth_n)
-        self.win = collections.deque()  # (rig_ms, smoothed), highest first
-        self.smoothed = self.peak = baseline
-        self.touching = self.gave = False
+        self.smoothed = baseline
+        self.touching = False
+        self.contact_travel = 0.0
+        self.press = 0.0
+        self.env = baseline
+        self.slope = 0.0
+        self.hist = collections.deque(maxlen=256)   # (depth, running peak), 0.01 mm apart
+        self.low_since = None
+        self.fired = set()
 
-    def feed(self, rig_ms, force):
-        """Returns "contact", "give" or None."""
+    def env_at(self, q):
+        after = None
+        for p, e in reversed(self.hist):
+            if p <= q:
+                if after is None:
+                    return e
+                span = after[0] - p
+                return e + ((q - p) / span if span > 0 else 0.0) * (after[1] - e)
+            after = (p, e)
+        return after[1] if after else self.env
+
+    def once(self, name):
+        if name in self.fired:
+            return None
+        self.fired.add(name)
+        return name
+
+    def feed(self, rig_ms, force, travel):
+        """Returns a list of what this sample revealed: "contact", "target", "ceiling", "obstruction", "lost"."""
+        out = []
         self.ring.append(force)
         s = sum(self.ring) / len(self.ring)
         self.smoothed = s
-        self.peak = max(self.peak, s)
-        while self.win and self.win[-1][1] <= s:
-            self.win.pop()
-        self.win.append((rig_ms, s))
-        while len(self.win) > 1 and ((rig_ms - self.win[0][0]) & 0xFFFFFFFF) > self.window_ms:
-            self.win.popleft()
-        top = self.win[0][1]
-        if not self.touching and s >= self.baseline + self.contact_delta:
+        if force >= self.force_limit and self.once("ceiling"):
+            out.append("ceiling")
+        if not self.touching:
+            if s < self.baseline + self.contact_delta:
+                return out
             self.touching = True
-            return "contact"
-        if self.touching and not self.gave:
-            rise = top - self.baseline
-            if rise >= self.min_rise and top - s >= self.drop_frac * rise:
-                self.gave = True
-                return "give"
-        return None
+            self.contact_travel = travel
+            self.env = s
+            out.append("contact")
+        self.press = max(0.0, travel - self.contact_travel)
+        if self.press >= self.depth_mm and self.once("target"):
+            out.append("target")
+        self.env = max(self.env, s)
+        if self.hist and self.press < self.hist[-1][0] + 0.01:
+            self.hist[-1] = (self.hist[-1][0], self.env)
+        else:
+            self.hist.append((self.press, self.env))
+        w = self.window_mm
+        if self.press >= self.obstruct_from_mm + w:
+            self.slope = (self.env - self.env_at(self.press - w)) / w
+            if self.slope > self.obstruct_slope and self.once("obstruction"):
+                out.append("obstruction")
+        if force < self.baseline + self.lost_counts:
+            if self.low_since is None:
+                self.low_since = rig_ms
+            if ((rig_ms - self.low_since) & 0xFFFFFFFF) > self.lost_ms and self.once("lost"):
+                out.append("lost")
+        else:
+            self.low_since = None
+        return out
 
 
 class StandIn:
     def __init__(self, host="127.0.0.1", force_port=5601, needle_port=5602, air=80, fast=40, slow=10, cap=40,
-                 force_limit=950, press_mm=10.0, top_mm_s=5.0, run_s=20.0, stop_on_give=True, log=None):
+                 depth_mm=5.0, top_mm_s=5.0, run_s=20.0, log=None):
         self.host, self.force_port, self.needle_port = host, force_port, needle_port
         self.air, self.fast, self.slow, self.cap = air, fast, slow, cap
-        self.force_limit, self.press_limit, self.top_mm_s, self.run_s = force_limit, press_mm, top_mm_s, run_s
-        self.stop_on_give = stop_on_give
+        self.depth_mm, self.top_mm_s, self.run_s = depth_mm, top_mm_s, run_s
         self.say = log or (lambda text: print(f"stand-in: {text}", flush=True))
         self.lock = threading.Lock()
         self.inbox = collections.deque()             # samples not yet judged: (rig_ms, force, state)
@@ -186,14 +229,18 @@ class StandIn:
     # ---- one run ----
     def home(self):
         """HOME until the rig reports the needle at its start; returns the resting load.
-        Up to 6 s: the Uno (firmware 2) raises the needle at 8 mm/s, 2.5 s from its 20 mm limit."""
-        for _ in range(40):
+        Up to 12 s: the Uno (firmware 2) raises the needle at 8 mm/s, about 5.6 s from 45 mm.
+        HOME is sent again only while the rig says it is neither at its start nor rising
+        (a HOME garbled on the way)."""
+        for _ in range(80):
             if self.link_lost:
                 break
-            self.send("HOME")
-            time.sleep(0.15)
-            if self.latest and self.latest[1] & ST_AT_START:
+            st = self.latest[1] if self.latest else 0
+            if st & ST_AT_START:
                 break
+            if not st & ST_RISING:
+                self.send("HOME")
+            time.sleep(0.15)
         time.sleep(0.35)
         with self.lock:
             recent = list(self.recent)
@@ -202,12 +249,12 @@ class StandIn:
     def run_once(self):
         """One run, from HOME to the stop. Returns what stopped it and a few figures."""
         baseline = self.home()
-        det = Detector(baseline)
+        rules = Rules(baseline, depth_mm=self.depth_mm)
         with self.lock:
             self.inbox.clear()
         self.send("RESUME")
         t_start = t_resume = last_t = time.monotonic()
-        resumes, holds, held, running_seen, low, press = 1, 0, False, False, 0, 0.0
+        resumes, holds, held, running_seen, low, travel = 1, 0, False, False, 0, 0.0
         result = None
         while result is None:
             time.sleep(0.001)
@@ -219,25 +266,27 @@ class StandIn:
                 fresh = list(self.inbox)
                 self.inbox.clear()
                 latest = self.latest
-            give = limit = False
+            if self.speed > 0 and not self.latched:
+                travel += self.speed / 100.0 * self.top_mm_s * (now - last_t)
+            last_t = now
+            stops = []
             halt_state = None
             for rig_ms, force, st in fresh:
-                ev = det.feed(rig_ms, force)
-                if ev == "contact":
-                    self.say(f"contact at force {det.smoothed:.0f} (resting {baseline:.0f})")
-                elif ev == "give":
-                    give = True
-                if force >= self.force_limit:
-                    limit = True
+                for ev in rules.feed(rig_ms, force, travel):
+                    if ev == "contact":
+                        self.say(f"contact at force {rules.smoothed:.0f} (resting {baseline:.0f}): depth counts from here")
+                    else:
+                        stops.append(ev)
                 low = low + 1 if baseline > 40 and force < baseline - 40 else 0
                 if not st & ST_LATCHED:
                     running_seen = True
                 elif running_seen and halt_state is None:
                     halt_state = st
+            if rules.touching and rules.press < travel - rules.contact_travel:
+                rules.press = travel - rules.contact_travel   # travel moved on since the last sample
+                if rules.press >= rules.depth_mm and rules.once("target"):
+                    stops.append("target")
             stale = latest is None or now - latest[0] > 0.025
-            if det.touching and self.speed > 0 and not self.latched:
-                press += self.speed / 100.0 * self.top_mm_s * (now - last_t)
-            last_t = now
             st = latest[1] if latest else 0
             if not running_seen and st & ST_LATCHED and not stale and now - t_resume > 0.1:
                 # The RESUME was lost on the way, or the rig's stop button holds it.
@@ -248,15 +297,13 @@ class StandIn:
                     resumes += 1
                     t_resume = now
                 continue
-            if halt_state is not None and not give:
+            if halt_state is not None and not stops:
                 why = "cut-out" if halt_state & ST_CUTOUT else "stop button" if halt_state & ST_BUTTON else "latched"
                 result = f"rig halted it ({why})"
-            elif give and self.stop_on_give:
-                result = "sensor fault" if low > 0 else "the skin gave"
-            elif limit:
-                result = "force limit"
-            elif press > self.press_limit:
-                result = "pressed too deep"
+            elif stops:
+                order = ["lost", "ceiling", "obstruction", "target"]
+                result = {"lost": "signal lost after contact", "ceiling": "force ceiling", "obstruction": "obstruction",
+                          "target": "target depth reached"}[min(stops, key=order.index)]
             elif now - t_start > self.run_s:
                 result = "run too long"
             elif stale or low >= 3:
@@ -270,19 +317,19 @@ class StandIn:
                 if held:
                     self.say("fault cleared: advancing")
                 held = False
-                if not det.touching:
+                if not rules.touching:
                     want = self.air
-                elif det.peak - det.smoothed >= max(0.05 * (det.peak - baseline), 10.0):
-                    want = self.slow  # the force is falling from its peak: never a reason to go faster
                 else:
-                    want = self.fast
-                if det.touching:
+                    left = self.depth_mm - rules.press   # 40% down to 10% over the last 1.2 mm
+                    want = self.fast if left >= 1.2 else self.slow if left <= 0.4 else \
+                        self.slow + round((self.fast - self.slow) * (left - 0.4) / 0.8)
                     want = min(want, self.cap)
                 if want != self.speed:
                     self.send("SPEED", want)
         self.send("STOP")
-        return {"reason": result, "baseline": baseline, "peak": det.peak, "press_mm": press, "holds": holds,
-                "resumes": resumes, "bad_lines": self.bad_lines}
+        return {"reason": result, "baseline": baseline, "contact": rules.touching, "press_mm": rules.press,
+                "force": rules.smoothed, "slope": rules.slope, "holds": holds, "resumes": resumes,
+                "bad_lines": self.bad_lines}
 
 
 def main():
@@ -310,8 +357,9 @@ def main():
             if q.link_lost:
                 q.say("the rig closed the link; stopping")
                 break
-            q.say(f"run {n}: {r['reason']}; resting {r['baseline']:.0f}, peak {r['peak']:.0f}, "
-                  f"pressed about {r['press_mm']:.1f} mm, {r['holds']} hold(s)")
+            q.say(f"run {n}: {r['reason']}; resting {r['baseline']:.0f}, "
+                  + (f"{r['press_mm']:.2f} mm past contact, force {r['force']:.0f}, slope {r['slope']:.0f} counts/mm"
+                     if r["contact"] else "no contact") + f", {r['holds']} hold(s)")
             time.sleep(a.gap)
     except KeyboardInterrupt:
         pass

@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Puncture rig simulator (browser preview)</title>
-<meta name="claude:search" content="A browser preview of a needle insertion test rig: a servo pushes a needle into silicone practice skin, the force rises, peaks and drops when the skin gives, and a guard stops the needle. You watch runs, press a stop button, change the skin and switch faults on, with a live force chart, LED, LCD, a table of runs and a log. Looks like a lab bench console; also called a rig simulator or demo.">
+<meta name="claude:search" content="A browser preview of a needle insertion test rig: a servo pushes a needle into silicone practice skin, the guard finds the skin by touch and stops the needle at a set depth past that contact point, or earlier on a force ceiling, an obstruction (a hard layer under the skin) or a lost signal. You watch runs, press a stop button, change the skin, put a hard layer in and switch faults on, with a live force chart, LED, LCD, a table of runs and a log. Looks like a lab bench console; also called a rig simulator or demo.">
 <link rel="icon" type="image/png" href="puncture-mark.png">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -156,9 +156,12 @@ canvas { width: 100%; height: 100%; display: block; }
 .fault.on .sw { background: var(--amber); }
 .fault.on .sw::after { left: 21px; }
 .fault .txt { min-width: 0; }
+.fault.layer { width: 100%; margin-top: 10px; }
+.fault.layer.on { background: var(--violet-tint); border-color: var(--violet); }
+.fault.layer.on .sw { background: var(--violet); }
 
 /* counts, runs and log */
-.counts { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 10px; margin-bottom: 18px; }
+.counts { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 10px; margin-bottom: 18px; }
 .count { background: var(--card); border: 1px solid var(--line); border-radius: 14px; padding: 12px 14px; box-shadow: var(--shadow); min-width: 0; }
 .count span { display: flex; align-items: center; gap: 8px; font-size: 15px; color: var(--muted); font-weight: 600; }
 .count span i { width: 10px; height: 10px; border-radius: 3px; flex: none; }
@@ -176,7 +179,7 @@ td.miss { color: var(--red); font-weight: 700; }
 .log li.fault span { color: #92400e; font-weight: 600; }
 .log li.halt span { color: #a11d1d; font-weight: 700; }
 .log li.guard span { color: #1d4ed8; font-weight: 700; }
-.log li.give span { color: var(--violet); font-weight: 700; }
+.log li.event span { color: var(--violet); font-weight: 700; }
 
 footer { margin-top: 22px; display: flex; flex-wrap: wrap; gap: 8px 24px; color: var(--muted); font-size: 15px; }
 footer b { color: var(--ink); }
@@ -234,13 +237,12 @@ footer b { color: var(--ink); }
     <img class="logo" src="puncture-logo.png" alt="Puncture" width="163" height="48">
     <div>
       <h1>Rig simulator <span>browser preview</span></h1>
-      <p>The needle rig and its physics, running in your browser.</p>
+      <p>A needle that knows how deep it is: the rig and its physics, running in your browser.</p>
     </div>
   </div>
   <div class="chips">
     <span class="chip idle" id="chipQnx"><span class="dot"></span><span id="chipQnxText">Stand-in guard starting</span></span>
     <span class="chip" id="chipMode"><svg class="i" viewBox="0 0 24 24" style="stroke:var(--teal)"><path d="M10 14a5 5 0 0 0 7 0l3-3a5 5 0 0 0-7-7l-1 1M14 10a5 5 0 0 0-7 0l-3 3a5 5 0 0 0 7 7l1-1"/></svg><span id="chipModeText">Browser preview: no QNX here</span></span>
-    <button class="chip" id="soundBtn" aria-pressed="false" title="Play the piezo's pop as a click"><svg class="i" viewBox="0 0 24 24" style="stroke:var(--violet)"><path d="M11 5L6 9H3v6h3l5 4V5zM15.5 8.5a5 5 0 0 1 0 7M19 5a10 10 0 0 1 0 14"/></svg>Sound</button>
   </div>
 </header>
 
@@ -250,7 +252,7 @@ footer b { color: var(--ink); }
     <h2 id="truthTitle">In this preview, a stand-in plays QNX's guard</h2>
     <div class="cols">
       <div>
-        <p>Everything on this page runs in your browser: the rig's physics, ported from Puncture's simulated rig, and a small JavaScript stand-in for the guard. The stand-in sends the commands the guard sends (HOME, RESUME, SPEED and STOP), stops on the guard's give rule (a rise of at least 80 counts, then a fall of 35% of it within 40 ms) and sets the speed by a fixed rule in place of the AI planner. <b>QNX makes no decision on this page</b>, and every count here comes from the stand-in.</p>
+        <p>Everything on this page runs in your browser: the rig's physics, fitted to the real rig's force curves of 11 December (no force in air, a sharp contact, then a steady climb as the skin grips the needle and is dragged down with it, never a drop), and a small JavaScript stand-in for the guard. The stand-in finds the skin by touch and stops the needle 5 mm past that contact point, or earlier on the guard's other rules: the force ceiling (600), an obstruction (the force climbing faster than skin does) or the signal lost after contact. It sends the commands the guard sends (HOME, RESUME, SPEED and STOP) and sets the speed by a fixed rule in place of the AI planner. <b>QNX makes no decision on this page</b>, and every count here comes from the stand-in.</p>
       </div>
       <div>
         <p>In Puncture itself, QNX 8.0 runs in QEMU on your own machine and decides when the needle moves and when it stops. From the repository:</p>
@@ -354,14 +356,17 @@ scripts/qnx-deploy.sh run guardctl runs 5</pre>
       <!-- front rim and the piezo -->
       <path id="rimFront" d="" fill="none" stroke="url(#gWood)" stroke-width="8" stroke-linecap="round"/>
       <circle id="piezo" cx="372" cy="272" r="10" fill="url(#gPiezo)" stroke="#8a6a12" stroke-width="1.5"/>
-      <circle id="rip1" class="ripple" cx="290" cy="262" r="16" stroke="#7c3aed"/>
-      <circle id="rip2" class="ripple" cx="372" cy="272" r="14" stroke="#d4a62a"/>
-      <g id="popTag" opacity="0"><rect id="popRect" x="214" y="214" width="56" height="28" rx="10" fill="#7c3aed"/><text id="popTxt" x="242" y="233" text-anchor="middle" style="fill:#fff;font-weight:800">pop</text></g>
+      <g id="coin" opacity="0">
+        <ellipse id="coinBody" cx="290" cy="300" rx="26" ry="6" fill="#b9bfd3" stroke="#7a819c" stroke-width="1.5"/>
+        <text class="lbl" id="coinLbl" x="322" y="304" style="font-size:13px;fill:#5b21b6">hard layer</text>
+      </g>
+      <line id="targetLine" x1="250" x2="330" y1="0" y2="0" stroke="#16a34a" stroke-width="2" stroke-dasharray="6 4" opacity="0"/>
+      <text class="lbl" id="targetLbl" x="246" y="0" text-anchor="end" style="font-size:13px;fill:#166534" opacity="0">target</text>
       <!-- labels -->
       <text class="lbl" x="60" y="0" id="lblServo" text-anchor="start">servo</text>
       <text class="lbl" x="318" y="236" id="lblSkin">skin in a hoop</text>
       <text class="lbl" x="156" y="470" style="font-size:14px">force sensor</text>
-      <text class="lbl" x="352" y="304" style="font-size:14px">piezo</text>
+      <text class="lbl" id="lblPiezo" x="388" y="276" style="font-size:13px">piezo</text>
       <line id="limitLine" x1="255" x2="325" y1="0" y2="0" stroke="#dc2626" stroke-width="1.5" stroke-dasharray="4 4" opacity=".7"/>
       <text class="lbl" id="limitLbl" x="330" y="0" style="font-size:13px;fill:#b91c1c">travel limit</text>
     </svg>
@@ -383,7 +388,7 @@ scripts/qnx-deploy.sh run guardctl runs 5</pre>
   <div class="right">
     <div class="card chartcard">
       <h2><span class="tile t-accent"><svg class="i" viewBox="0 0 24 24"><path d="M3 3v18h18M7 15l4-6 4 4 5-8"/></svg></span>Force on the sensor
-        <span class="right-legend"><span><i style="background:var(--accent)"></i>force</span><span><i style="background:var(--teal)"></i>speed %</span><span><i style="background:var(--violet)"></i>skin gave</span><span><i style="background:var(--red)"></i>stop</span><span><i style="background:repeating-linear-gradient(90deg,var(--red) 0 4px,transparent 4px 7px)"></i>rig ceiling</span></span></h2>
+        <span class="right-legend"><span><i style="background:var(--accent)"></i>force</span><span><i style="background:var(--teal)"></i>speed %</span><span><i style="background:#9aa0bb"></i>contact</span><span><i style="background:var(--violet)"></i>hard layer</span><span><i style="background:var(--green)"></i>stop</span><span><i style="background:repeating-linear-gradient(90deg,var(--amber) 0 4px,transparent 4px 7px)"></i>guard ceiling</span><span><i style="background:repeating-linear-gradient(90deg,var(--red) 0 4px,transparent 4px 7px)"></i>rig ceiling</span></span></h2>
       <div class="canvasbox"><canvas id="chart"></canvas></div>
       <div class="canvasbox piezo"><canvas id="piezoChart"></canvas></div>
     </div>
@@ -399,7 +404,7 @@ scripts/qnx-deploy.sh run guardctl runs 5</pre>
         <h2><span class="tile t-teal"><svg class="i" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg></span>Now</h2>
         <div class="readouts">
           <div class="ro"><span>force</span><b id="roForce">0</b></div>
-          <div class="ro"><span>depth</span><b id="roDepth">0.0</b><small> mm</small></div>
+          <div class="ro"><span>past first touch</span><b id="roDepth">-</b><small> mm</small></div>
           <div class="ro"><span>speed</span><b id="roSpeed">0</b><small> %</small></div>
         </div>
         <div class="says">The guard's last command: <b id="lastCmd">none yet</b></div>
@@ -418,6 +423,7 @@ scripts/qnx-deploy.sh run guardctl runs 5</pre>
   <div class="card">
     <h2><span class="tile t-violet"><svg class="i" viewBox="0 0 24 24"><path d="M12 3l9 5-9 5-9-5 9-5zM3 13l9 5 9-5"/></svg></span>Skin <span class="sub" style="margin-left:auto;font-weight:600">a new skin goes in at each HOME</span></h2>
     <div class="opts" id="skins"></div>
+    <button class="fault layer" id="layerBtn" aria-pressed="false"><span class="tile t-violet"><svg class="i" viewBox="0 0 24 24"><ellipse cx="12" cy="15" rx="9" ry="3.5"/><path d="M3 15v-3c0-1.9 4-3.5 9-3.5s9 1.6 9 3.5v3M12 2v7"/></svg></span><span class="txt"><b>Hard layer under the skin</b><span class="d">A coin 3 mm past first touch: the force climbs far faster than skin. The guard stops on the obstruction.</span></span><span class="sw"></span></button>
   </div>
   <div class="card faultcard">
     <h2><span class="tile t-amber"><svg class="i" viewBox="0 0 24 24"><path d="M12 3L2 21h20L12 3zM12 10v5M12 18v.5"/></svg></span>Faults <span class="sub" style="margin-left:auto;font-weight:600">on until you switch them off</span></h2>
@@ -430,7 +436,7 @@ scripts/qnx-deploy.sh run guardctl runs 5</pre>
 <section class="lower">
   <div class="card">
     <h2><span class="tile t-green"><svg class="i" viewBox="0 0 24 24"><path d="M4 6h16M4 12h16M4 18h10"/></svg></span>The last runs</h2>
-    <div class="tablebox"><table><thead><tr><th>Run</th><th>Skin</th><th>Skin gave at</th><th>Stopped by</th><th>Past the give</th></tr></thead><tbody id="runs"></tbody></table></div>
+    <div class="tablebox"><table><thead><tr><th>Run</th><th>Skin</th><th>Stopped by</th><th>Tip past first touch</th><th>From the 5 mm target</th></tr></thead><tbody id="runs"></tbody></table></div>
     <div class="empty" id="runsEmpty">No runs yet. The stand-in guard starts them.</div>
   </div>
   <div class="card">
@@ -465,22 +471,35 @@ const ICON = {
   gauge: '<path d="M12 14l4-4M3.3 19a10 10 0 1 1 17.4 0"/>',
   pausehold: '<rect x="6" y="5" width="4" height="14" rx="1"/><rect x="14" y="5" width="4" height="14" rx="1"/>',
   play: '<path d="M6 4l14 8-14 8z"/>',
+  target: '<circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="5"/><circle cx="12" cy="12" r="1"/>',
+  coin: '<ellipse cx="12" cy="15" rx="9" ry="3.5"/><path d="M3 15v-3c0-1.9 4-3.5 9-3.5s9 1.6 9 3.5v3M12 2v7"/>',
+  clock: '<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>',
+  up: '<path d="M12 19V5M5 12l7-7 7 7"/>',
 };
 const svgI = (name, color) => `<svg class="i" viewBox="0 0 24 24"${color ? ` style="stroke:${color}"` : ""}>${ICON[name]}</svg>`;
 
 const FAULTS = [
-  { id: "unplug", icon: "plug", label: "Unplug the force sensor", about: "The reading drops to 0. The guard holds the needle in free air, or stops a press as a sensor fault." },
+  { id: "unplug", icon: "plug", label: "Unplug the force sensor", about: "The reading drops to 0. After contact the guard stops: signal lost. In free air it cannot tell, since the skin's resting load is 0 too." },
   { id: "pause", icon: "pause", label: "Stop the force samples", about: "The link stays up and the samples stop. The guard holds the needle until they come back." },
   { id: "silent", icon: "mute", label: "The guard goes silent", about: "No command line reaches the rig. Its cut-out halts the needle 150 ms after the last one." },
   { id: "noisy", icon: "wave", label: "Noisy USB link", about: "1 command line in 7 garbled, as measured on the Uno R3. The rig drops each one." },
 ];
-const SKIN_ICON = { practice: "layers", soft: "soft", tough: "tough", varied: "shuffle" };
+const SKIN_ICON = { practice: "layers", stiff: "tough", varied: "shuffle" };
+// What the stand-in guard stopped on, and the rig's own halts.
+const REASON = {
+  target: { title: "Target depth reached", color: "green", icon: "target", short: "guard: target depth" },
+  obstruction: { title: "Obstruction", color: "violet", icon: "coin", short: "guard: obstruction" },
+  ceiling: { title: "Force ceiling", color: "red", icon: "gauge", short: "guard: force ceiling" },
+  lost: { title: "Signal lost after contact", color: "amber", icon: "plug", short: "guard: signal lost" },
+  timeout: { title: "Run too long", color: "amber", icon: "clock", short: "guard: too long" },
+  nostart: { title: "The rig did not start", color: "red", icon: "octagon", short: "guard: rig did not start" },
+};
 const KIND = {
   guard: { title: "Stopped by the guard", color: "blue", icon: "cpu", short: "guard (STOP)" },
   cutout: { title: "Cut-out", color: "red", icon: "mute", short: "rig: cut-out" },
   button: { title: "Stop button", color: "red", icon: "hand", short: "rig: stop button" },
   limit: { title: "Travel limit", color: "red", icon: "ruler", short: "rig: travel limit" },
-  ceiling: { title: "Force ceiling", color: "red", icon: "gauge", short: "rig: force ceiling" },
+  ceiling: { title: "Rig's force ceiling", color: "red", icon: "gauge", short: "rig: force ceiling" },
   other: { title: "Halted", color: "red", icon: "octagon", short: "rig" },
 };
 const LED_MEANING = {
@@ -516,7 +535,6 @@ function ingest(frame) {
     if (m.no <= lastMarkNo) continue;
     lastMarkNo = m.no;
     marks.push(m);
-    if (m.kind === "give" && m.pop && frame.state && frame.state.t - m.t < 1.0) pop();
   }
   if (marks.length > 300) marks.splice(0, marks.length - 300);
   addLog(frame.log);
@@ -529,16 +547,17 @@ function ingest(frame) {
 }
 
 // ---- the browser preview's engine ----
-// The rig: the physics of bridge/fake_rig.py with the skins, backstops, LED and LCD of sim/rig_sim.py, ported to JavaScript.
+// The rig: the physics of bridge/fake_rig.py (the skin as the rig measured it on 11 Dec 2026) with the skins, the hard layer,
+// the backstops, the LED and the LCD of sim/rig_sim.py, ported to JavaScript.
 // The guard: a stand-in for QNX's guard, ported from sim/qnx_standin.py. It is not Puncture's guard; QNX runs nowhere on this page.
-const CFG = { top_speed: 5.0, contact_mm: 4.0, break_mm: 3.0, nogo_mm: 3.0, plate_mm: 27.0, baseline: 80.0, peak: 520.0,
-  friction: 40.0, plate_stiffness: 900.0, noise: 6.0, travel_limit_mm: 20.0, force_ceiling: 1000, cutout_s: 0.150 };
-const ST_LATCHED = 1, ST_CUTOUT = 2, ST_MOVING = 4, ST_BUTTON = 8, ST_AT_START = 16;
+const CFG = { top_speed: 5.0, home_speed: 8.0, contact_mm: 4.0, drag_k: 175, drag_n: 0.37, step_mm: 0.3, jitter: 7, settle_mm: 0.8,
+  layer_mm: 3.0, layer_k: 400, target_mm: 5.0, nogo_mm: 1.0, plate_mm: 27.0, plate_stiffness: 900, baseline: 0, noise: 1.0,
+  travel_limit_mm: 20.0, force_ceiling: 1000, guard_ceiling: 600, cutout_s: 0.150 };
+const ST_LATCHED = 1, ST_CUTOUT = 2, ST_MOVING = 4, ST_BUTTON = 8, ST_AT_START = 16, ST_RISING = 32;
 const SKINS = {
-  practice: ["Practice skin", "3 mm silicone: the force rises, peaks, and drops sharply when it gives"],
-  soft: ["Soft, no clear peak", "the force rolls over and slides down slowly: no sharp drop to see"],
-  tough: ["Tough, never gives", "the force keeps rising: there is no give to find"],
-  varied: ["Different each run", "practice skin with its depth, stiffness and friction varied per run"],
+  practice: ["Practice skin", "3 mm silicone, as the rig measured it: a sharp contact, then the force climbs for as long as the needle moves"],
+  stiff: ["Stiff skin", "climbs nearly twice as steeply: reaching the target takes nearly the guard's force ceiling"],
+  varied: ["Different each run", "practice skin with its height, stiffness and curve varied per run"],
 };
 const HALT_KINDS = [["STOP from the guard", "guard"], ["CUT-OUT", "cutout"], ["stop button", "button"], ["travel limit", "limit"], ["force ceiling", "ceiling"]];
 const haltKind = (why) => { for (const [p, k] of HALT_KINDS) if (why.startsWith(p)) return k; return "other"; };
@@ -547,107 +566,95 @@ function gauss(mu, sd) { let u = 0; while (u === 0) u = Math.random(); return mu
 const r3 = (x) => Math.round(x * 1000) / 1000;
 const r2 = (x) => Math.round(x * 100) / 100;
 
-function makeSkin(kind) {
-  const s = { contact: CFG.contact_mm, stretch: CFG.break_mm, peak: CFG.peak, friction: CFG.friction, kind };
-  if (kind === "soft") Object.assign(s, { peak: CFG.peak * 0.55, give_mm: 3.0 });
-  else if (kind === "tough") Object.assign(s, { stretch: 8.0, peak: 1100.0, gives: false });
-  else if (kind === "varied") Object.assign(s, { contact: CFG.contact_mm + uniform(-1, 1), stretch: CFG.break_mm * uniform(0.6, 1.4),
-    peak: CFG.peak * uniform(0.4, 1.4), friction: CFG.friction * uniform(0.5, 1.5) });
+function makeSkin(kind, layer) {
+  const s = { contact: CFG.contact_mm, k: CFG.drag_k, n: CFG.drag_n, layer: layer ? CFG.layer_mm : 0, kind };
+  if (kind === "stiff") s.k = CFG.drag_k * 1.85;
+  else if (kind === "varied") Object.assign(s, { contact: CFG.contact_mm + uniform(-1, 1), k: CFG.drag_k * uniform(0.65, 1.4), n: uniform(0.30, 0.46) });
   return s;
 }
 
-// The skin on its hoop and the force sensor under it (fake_rig.Phantom and rig_sim.SimPhantom).
+// The needle, the skin on its hoop and the force sensor under it (fake_rig.Phantom). Past first touch the skin grips the needle and is
+// dragged down with it: the force climbs as k * depth^n counts, with no drop. The servo moves in jumps (its dead band) and hunts after each;
+// in the first 0.8 mm the hoop settles on the sensor and the reading drops to 0 for 3 to 14 ms at a time; past a hard layer the force
+// climbs a further 400 counts per mm.
 class Phantom {
   constructor(skin) {
-    this.skin = skin; this.pos = 0; this.punctured = false; this.puncturePos = null; this.peakForce = 0;
-    this.clickLeft = 0; this.unplugged = false; this.runOrdinal = null; this.markedContact = false; this.markedGive = false;
+    this.skin = skin; this.pos = 0; this.tip = 0; this.moved = false; this.touched = false; this.huntLeft = 0; this.bounceWait = 0; this.bounceLeft = 0;
+    this.peakForce = 0; this.unplugged = false; this.runOrdinal = null; this.markedContact = false; this.markedLayer = false; this.recorded = false;
   }
-  step(dt, speed) { this.pos += CFG.top_speed * speed / 100 * dt; return this.reading(); }
-  stretchForce(depth) {
-    const k = this.skin;
-    if (depth <= 0) return 0;
-    if (!this.punctured) {
-      const frac = Math.min(depth / k.stretch, 1);
-      const f = k.peak * (0.6 * frac + 0.4 * frac * frac);
-      if (depth >= k.stretch) { this.punctured = true; this.puncturePos = this.pos; this.clickLeft = 15; }
-      return f;
+  depth() { return this.tip - this.skin.contact; }
+  step(dt, speed, rising) {
+    if (rising) { this.pos = Math.max(0, this.pos - CFG.home_speed * dt); this.tip = Math.min(this.tip, this.pos); }
+    else if (speed > 0) {
+      this.pos += CFG.top_speed * speed / 100 * dt; this.moved = true;
+      if (this.pos - this.tip > CFG.step_mm) {
+        this.tip = this.pos; this.huntLeft = 0.25;
+        const d = this.depth();
+        if (d > 0 && d < CFG.settle_mm && Math.random() < 0.7) this.bounceWait = 1 + Math.floor(Math.random() * 10);
+      }
+      if (this.depth() > 0) this.touched = true;
     }
-    return k.friction;
+    return this.reading(dt);
   }
-  skinForce(depth) {
+  skinForce(d) {
+    if (d <= 0) return 0;
     const k = this.skin;
-    if (k.gives === false) {
-      if (depth <= 0) return 0;
-      const frac = depth / k.stretch;
-      return k.peak * (0.6 * frac + 0.4 * frac * frac);
-    }
-    const was = this.punctured;
-    let f = this.stretchForce(depth);
-    const giveMm = k.give_mm || 0;
-    if (giveMm > 0 && this.punctured) {
-      if (!was) this.clickLeft = 0;  // a slow give makes no pop
-      f = k.friction + (k.peak - k.friction) * Math.max(0, 1 - (depth - k.stretch) / giveMm);
-    }
+    let f = k.k * Math.pow(d, k.n);
+    if (k.layer && d > k.layer) f += CFG.layer_k * (d - k.layer);
     return f;
   }
-  reading() {
-    const k = this.skin;
-    let f = CFG.baseline + this.skinForce(this.pos - k.contact);
-    const plate = k.contact + CFG.plate_mm;
-    if (this.pos >= plate) f += CFG.plate_stiffness * (this.pos - plate);
-    f = Math.max(0, Math.min(1023, Math.round(f + gauss(0, CFG.noise))));
+  reading(dt) {
+    let f = CFG.baseline + this.skinForce(this.depth());
+    const plate = this.skin.contact + CFG.plate_mm;
+    if (this.tip >= plate) f += CFG.plate_stiffness * (this.tip - plate);
+    if (this.huntLeft > 0) { if (this.depth() > 0) f += Math.max(-25, Math.min(25, gauss(0, CFG.jitter))); this.huntLeft -= dt; }
+    f += gauss(0, CFG.noise);
+    if (this.bounceWait > 0 && --this.bounceWait === 0) this.bounceLeft = 3 + Math.floor(Math.random() * 12);
+    if (this.bounceLeft > 0) { f = CFG.baseline + gauss(0, CFG.noise); this.bounceLeft--; }
+    f = Math.max(0, Math.min(1023, Math.round(f)));
     if (this.unplugged) f = 0;
-    let piezo = Math.max(0, Math.trunc(gauss(4, 2)));
-    if (this.clickLeft > 0) { piezo = 600 + Math.floor(Math.random() * 201); this.clickLeft--; }
-    return [f, piezo];
+    return [f, Math.max(0, Math.round(gauss(2, 1)))];
   }
-  tent() {
-    const k = this.skin, depth = this.pos - k.contact;
-    if (depth <= 0) return 0;
-    if (k.gives === false || !this.punctured) return depth;
-    if (k.give_mm > 0) return Math.max(0, k.stretch * (1 - (depth - k.stretch) / k.give_mm));
-    return 0;
-  }
+  tent() { const d = this.depth(); return d <= 0 ? 0 : Math.min(0.55 * d, 6); }  // the skin dragged down with the tip, for the drawing
 }
 
-// The Uno and the rig: the servo, the cut-out, the stop button, the travel limit, the force ceiling, the LED and the LCD.
+// The Uno and the rig: the servo, HOME's rise at 8 mm/s, the cut-out, the stop button, the travel limit, the force ceiling, the LED and the LCD.
 class Rig {
   constructor() {
-    this.skinChoice = "practice";
-    this.ph = new Phantom(makeSkin(this.skinChoice));
-    this.speed = 0; this.latched = true; this.lastLine = null;
-    this.runs = []; this.runNo = 1; this.haltedBy = null; this.stopAfter = null; this.speedIgnoredSaid = false;
+    this.skinChoice = "practice"; this.layerOn = false;
+    this.ph = new Phantom(makeSkin(this.skinChoice, false));
+    this.speed = 0; this.latched = true; this.homing = false; this.lastLine = null;
+    this.runs = []; this.runNo = 1; this.haltedBy = null; this.speedIgnoredSaid = false;
     this.forcePaused = false; this.silent = false; this.noisy = false;
-    this.haltKind = null; this.lastHalt = null; this.counts = {}; this.t = 0;
+    this.haltKind = null; this.lastHalt = null; this.counts = {}; this.t = 0; this.guardReason = null;
     this.outSamples = []; this.outMarks = []; this.outLog = []; this.markNo = 0; this.logNo = 0;
     this.cmdTimes = []; this.lastCmd = null; this.runStarted = false;
   }
   add(k) { this.counts[k] = (this.counts[k] || 0) + 1; }
   log(text) { this.outLog.push({ no: ++this.logNo, t: r3(this.t), text }); }
   mark(kind, extra) { this.outMarks.push(Object.assign({ no: ++this.markNo, t: r3(this.t), kind }, extra)); }
+  where() { const d = this.ph.depth(); return d > 0 ? `tip ${d.toFixed(2)} mm past first touch` : "tip above the skin"; }
   halt(why) {
     if (this.latched) return;
-    const moving = this.speed > 0, ph = this.ph;
+    const moving = this.speed > 0;
     if (this.haltedBy === null) this.haltedBy = moving ? why : why + ", needle already still";
     this.speed = 0; this.latched = true;
-    if (moving) {
-      if (ph.punctured && this.stopAfter === null) {
-        this.stopAfter = ph.pos - ph.puncturePos;
-        this.log(`HALT (${why}); ${this.stopAfter.toFixed(2)} mm after the give`);
-      } else this.log(`HALT (${why})`);
-    } else this.log(`halt (${why}), needle was already still`);
+    this.log(moving ? `HALT (${why}); ${this.where()}` : `halt (${why}), needle was already still`);
     this.noteHalt(haltKind(why), why, moving);
   }
   noteHalt(kind, why, moving) {
-    const ph = this.ph;
+    const ph = this.ph, d = ph.depth(), touched = d > 0, layer = ph.skin.layer || 0;
     this.haltKind = kind;
     this.add("halt_" + kind);
-    const past = ph.puncturePos === null ? null : ph.pos - ph.puncturePos;
-    const missed = past !== null && past > CFG.nogo_mm;
+    const missed = touched && d > CFG.target_mm + CFG.nogo_mm;
     if (missed && moving) this.add("missed");
-    this.lastHalt = { kind, why, run: ph.runOrdinal, pos: r3(ph.pos), moving, gave: ph.puncturePos !== null,
-      past_give: past === null ? null : r3(past), missed, skin: ph.skin.kind, skin_gives: ph.skin.gives !== false, t: r3(this.t) };
-    this.mark("halt", { halt: kind, moving });
+    const reason = kind === "guard" ? this.guardReason : null;
+    if (reason) this.add("guard_" + reason);
+    this.guardReason = null;
+    this.lastHalt = { kind, why, reason, run: ph.runOrdinal, pos: r3(ph.tip), moving, touched, depth: touched ? r3(d) : null,
+      past_target: touched ? r3(d - CFG.target_mm) : null, missed, layer: layer || null,
+      into_layer: layer && d > layer ? r3(d - layer) : null, skin: ph.skin.kind, t: r3(this.t) };
+    this.mark("halt", { halt: kind, moving, reason });
   }
   pressButton() {
     this.add("button_presses");
@@ -666,14 +673,15 @@ class Rig {
     this.lastCmd = cmd === "SPEED" ? `${cmd} ${arg}` : cmd;
     const wasLatched = this.latched;
     this.lastLine = this.t;
-    if (cmd === "STOP") this.halt("STOP from the guard");
+    if (cmd === "STOP") this.halt("STOP from the guard");   // does not interrupt a HOME's rise
     else if (cmd === "RESUME") {
-      this.speedIgnoredSaid = false; this.latched = false; this.haltedBy = null; this.log("RESUME");
-      this.haltKind = null;
+      this.speedIgnoredSaid = false; this.latched = false; this.haltedBy = null; this.haltKind = null; this.guardReason = null;
+      if (this.homing) { this.homing = false; this.log("home stopped: RESUME"); }
+      this.log("RESUME");
       if (wasLatched) { this.runStarted = false; this.mark("resume"); }
     } else if (cmd === "HOME") {
       if (!this.latched || this.speed) this.log("HOME ignored: the needle is not halted");
-      else this.newRun();
+      else this.startHome();
     } else if (cmd === "SPEED") {
       if (this.latched) {
         if (!this.speedIgnoredSaid) { this.log(`SPEED ${arg} ignored: latched`); this.speedIgnoredSaid = true; }
@@ -685,26 +693,37 @@ class Rig {
     }
   }
   runRecord() {
-    const ph = this.ph;
-    const past = ph.puncturePos === null ? null : ph.pos - ph.puncturePos;
+    const ph = this.ph, d = ph.depth(), layer = ph.skin.layer || 0;
+    const touched = ph.touched;
     const moved = ph.runOrdinal;
     const same = this.lastHalt !== null && moved !== null && this.lastHalt.run === moved;
-    return { moved, skin: ph.skin.kind, gave_at: ph.puncturePos, halted_at: ph.pos, past_give: past,
-      missed: past !== null && past > CFG.nogo_mm, halted_by: this.haltedBy, peak: ph.peakForce, kind: same ? this.lastHalt.kind : null };
+    return { moved, skin: ph.skin.kind, layer: layer || null, depth: touched ? d : null, past_target: touched ? d - CFG.target_mm : null,
+      missed: touched && d > CFG.target_mm + CFG.nogo_mm, into_layer: touched && layer && d > layer ? d - layer : null,
+      halted_by: this.haltedBy, kind: same ? this.lastHalt.kind : null, reason: same ? this.lastHalt.reason : null, peak: ph.peakForce };
   }
   describeSkin(s) {
-    const label = SKINS[s.kind][0];
-    if (s.gives === false) return `${label}: touches at ${s.contact.toFixed(2)} mm, never gives`;
-    return `${label}: touches at ${s.contact.toFixed(2)} mm, gives after ${s.stretch.toFixed(2)} mm, rise ${s.peak.toFixed(0)}`;
+    let text = `${SKINS[s.kind][0]}: touches at ${s.contact.toFixed(2)} mm, force ${s.k.toFixed(0)} x depth^${s.n.toFixed(2)}`;
+    if (s.layer) text += `, hard layer ${s.layer.toFixed(1)} mm past first touch`;
+    return text;
+  }
+  // HOME: record the run, then raise the needle at 8 mm/s (firmware 2); a fresh skin goes in at the start.
+  startHome() {
+    if (this.homing) return;
+    if (this.ph.moved && !this.ph.recorded) {
+      this.runs.push(this.runRecord()); this.ph.recorded = true;
+      if (this.runs.length > 40) this.runs.shift();
+    }
+    if (this.ph.pos <= 0) { this.newRun(); return; }
+    this.homing = true;
+    this.log(`HOME: the needle rises to its start at ${CFG.home_speed} mm/s`);
   }
   newRun() {
-    this.runs.push(this.runRecord());
-    if (this.runs.length > 40) this.runs.shift();
+    this.homing = false;
     const unplugged = this.ph.unplugged;
-    this.ph = new Phantom(makeSkin(this.skinChoice));
+    this.ph = new Phantom(makeSkin(this.skinChoice, this.layerOn));
     this.ph.unplugged = unplugged;
-    this.runNo++; this.haltedBy = null; this.stopAfter = null;
-    this.log(`HOME: needle raised, fresh skin for run ${(this.counts.runs || 0) + 1} (${this.describeSkin(this.ph.skin)})`);
+    this.runNo++; this.haltedBy = null;
+    this.log(`HOME: needle at its start, fresh skin for run ${(this.counts.runs || 0) + 1} (${this.describeSkin(this.ph.skin)})`);
     this.add("homes"); this.mark("home");
   }
   stateBits() {
@@ -712,6 +731,7 @@ class Rig {
     if (this.latched) { s |= ST_LATCHED; if (this.haltKind === "cutout") s |= ST_CUTOUT; if (this.haltKind === "button") s |= ST_BUTTON; }
     else if (this.speed > 0) s |= ST_MOVING;
     if (this.ph.pos <= 0) s |= ST_AT_START;
+    if (this.homing) s |= ST_RISING;
     return s;
   }
   // One millisecond of the rig: move, measure, keep the backstops; returns the sample the rig sends.
@@ -720,32 +740,39 @@ class Rig {
     if (this.speed > 0 && (this.lastLine === null || this.t - this.lastLine > CFG.cutout_s)) {
       this.add("cutouts"); this.halt("CUT-OUT: no command line for 150 ms");
     }
-    const wasP = ph.punctured, wasTouch = ph.pos > ph.skin.contact;
-    const wasPast = ph.punctured && ph.pos - ph.puncturePos > CFG.nogo_mm;
-    const [force, piezo] = ph.step(dt, this.speed);
+    const was = ph.depth(), layer = ph.skin.layer || 0, nogo = CFG.target_mm + CFG.nogo_mm;
+    const [force, piezo] = ph.step(dt, this.latched ? 0 : this.speed, this.latched && this.homing);
     ph.peakForce = Math.max(ph.peakForce, force);
-    if (!wasTouch && ph.pos > ph.skin.contact) this.log("CONTACT with the skin");
-    if (!wasP && ph.punctured) this.log(`GIVE: the skin gave (peak force ${ph.peakForce})`);
-    if (ph.punctured && !wasPast && ph.pos - ph.puncturePos > CFG.nogo_mm) this.log(`MISSED STOP: the needle passed the no-go depth (${CFG.nogo_mm.toFixed(1)} mm past the give)`);
+    const d = ph.depth();
+    if (was <= 0 && d > 0 && !this.homing) this.log("CONTACT: the tip touches the skin");
+    if (layer && was <= layer && d > layer && !this.homing) this.log(`HARD LAYER: the tip meets it, ${layer.toFixed(1)} mm past first touch`);
+    if (was <= nogo && d > nogo) this.log(`MISSED STOP: the tip passed the no-go depth (${nogo.toFixed(1)} mm past first touch)`);
     this.t += dt;
     if (!this.latched && this.speed > 0) {
       if (!this.runStarted) { this.runStarted = true; this.add("runs"); ph.runOrdinal = this.counts.runs; }
       if (force > CFG.force_ceiling) this.halt("force ceiling");
-      else if (ph.pos >= CFG.travel_limit_mm) { ph.pos = CFG.travel_limit_mm; this.halt("travel limit"); }
+      else if (ph.pos >= CFG.travel_limit_mm) { ph.pos = ph.tip = CFG.travel_limit_mm; this.halt("travel limit"); }
     }
-    if (!ph.markedContact && ph.pos > ph.skin.contact) { ph.markedContact = true; this.mark("contact"); }
-    if (!ph.markedGive && ph.punctured) { ph.markedGive = true; this.add("gives"); this.mark("give", { pop: ph.clickLeft > 0 }); }
+    if (!ph.markedContact && d > 0 && !this.homing) { ph.markedContact = true; this.mark("contact"); }
+    if (layer && !ph.markedLayer && d > layer && !this.homing) { ph.markedLayer = true; this.add("layer_hits"); this.mark("layer"); }
+    if (this.homing && ph.pos <= 0) this.newRun();
     const bits = this.stateBits();
-    this.outSamples.push([r3(this.t), force, piezo, r3(ph.pos), bits, this.speed, r3(ph.tent())]);
+    this.outSamples.push([r3(this.t), force, piezo, r3(this.ph.tip), bits, this.speed, r3(this.ph.tent())]);
     return [force, bits];
   }
-  setSkin(kind) {
-    this.skinChoice = kind;
-    if (this.latched && this.ph.pos <= 0) {
+  // A new skin now if the needle is up, else at the next HOME.
+  renew(what) {
+    if (this.latched && this.ph.pos <= 0 && !this.homing) {
       const unplugged = this.ph.unplugged;
-      this.ph = new Phantom(makeSkin(kind)); this.ph.unplugged = unplugged;
+      this.ph = new Phantom(makeSkin(this.skinChoice, this.layerOn)); this.ph.unplugged = unplugged;
       this.log(`skin changed: ${this.describeSkin(this.ph.skin)}`);
-    } else this.log(`skin chosen for the next run: ${SKINS[kind][0]} (after the next HOME)`);
+    } else this.log(`${what} (after the next HOME)`);
+  }
+  setSkin(kind) { this.skinChoice = kind; this.renew(`skin chosen for the next run: ${SKINS[kind][0]}`); }
+  setLayer(on) {
+    if (this.layerOn === on) return;
+    this.layerOn = on;
+    this.renew(on ? `hard layer ${CFG.layer_mm} mm past first touch` : "hard layer taken out");
   }
   setFault(name, on) {
     if (name === "unplug" && this.ph.unplugged !== on) { this.ph.unplugged = on; this.log(on ? "FAULT: force sensor unplugged" : "force sensor plugged back in"); }
@@ -759,56 +786,90 @@ class Rig {
   }
   lcd(force) {
     const WHAT = { guard: "STOPPED BY GUARD", cutout: "CUT-OUT", button: "STOP BUTTON", limit: "TRAVEL LIMIT", ceiling: "FORCE CEILING" };
-    const what = !this.latched ? (this.speed ? `MOVING ${this.speed}%` : "HELD")
+    const what = !this.latched ? (this.speed ? `MOVING ${this.speed}%` : "HELD") : this.homing ? "RAISING"
       : this.haltKind === null ? "WAITING TO START" : (WHAT[this.haltKind] || "HALTED");
-    const pos = Math.max(0, this.ph.pos);
+    const pos = Math.max(0, this.ph.tip);
     return [what.slice(0, 16), `F${String(force).padStart(4)} ${String(Math.trunc(pos)).padStart(2)}.${Math.trunc(pos * 10) % 10} mm`];
   }
   snapshot(force) {
     while (this.cmdTimes.length && this.t - this.cmdTimes[0] > 1.0) this.cmdTimes.shift();
     let history = this.runs.filter((r) => r.moved).slice(-8);
     const cur = this.runRecord();
-    if (cur.moved) history = history.concat([cur]);
+    if (cur.moved && !this.ph.recorded) history = history.concat([cur]);
+    const d = this.ph.depth();
     return {
-      t: r3(this.t), latched: this.latched, speed: this.speed, pos: r3(this.ph.pos), force, bits: this.stateBits(),
-      led: this.led(), lcd: this.lcd(force), halt_kind: this.haltKind, last_halt: this.lastHalt, run: this.runNo,
-      skin: { choice: this.skinChoice, current: this.ph.skin.kind, gives: this.ph.skin.gives !== false },
+      t: r3(this.t), latched: this.latched, speed: this.speed, pos: r3(this.ph.tip), depth: d > 0 ? r3(d) : null, rising: this.homing,
+      force, bits: this.stateBits(), led: this.led(), lcd: this.lcd(force), halt_kind: this.haltKind, last_halt: this.lastHalt, run: this.runNo,
+      skin: { choice: this.skinChoice, current: this.ph.skin.kind },
+      layer: { on: this.layerOn, mm: CFG.layer_mm, current: this.ph.skin.layer || null },
       skins: Object.entries(SKINS).map(([id, v]) => ({ id, label: v[0], about: v[1] })),
       faults: { unplug: this.ph.unplugged, pause: this.forcePaused, silent: this.silent, noisy: this.noisy },
       counts: this.counts,
       guard: { lines_per_s: this.cmdTimes.length, last_cmd: this.lastCmd },
-      limits: { travel_limit_mm: CFG.travel_limit_mm, force_ceiling: CFG.force_ceiling, nogo_mm: CFG.nogo_mm,
-        contact_mm: this.ph.skin.contact, plate_mm: CFG.plate_mm, cutout_ms: Math.round(CFG.cutout_s * 1000) },
-      history: history.map((r) => ({ run: r.moved, skin: r.skin, gave_at: r.gave_at === null ? null : r2(r.gave_at),
-        halted_at: r2(r.halted_at), halted_by: r.halted_by, kind: r.kind, past_give: r.past_give === null ? null : r3(r.past_give),
-        missed: r.missed, peak: r.peak })),
+      limits: { travel_limit_mm: CFG.travel_limit_mm, force_ceiling: CFG.force_ceiling, guard_ceiling: CFG.guard_ceiling,
+        target_mm: CFG.target_mm, nogo_mm: CFG.nogo_mm, contact_mm: this.ph.skin.contact, plate_mm: CFG.plate_mm,
+        cutout_ms: Math.round(CFG.cutout_s * 1000) },
+      history: history.map((r) => ({ run: r.moved, skin: r.skin, layer: r.layer, depth: r.depth === null ? null : r2(r.depth),
+        halted_by: r.halted_by, kind: r.kind, reason: r.reason, past_target: r.past_target === null ? null : r3(r.past_target),
+        into_layer: r.into_layer === null ? null : r2(r.into_layer), missed: r.missed, peak: r.peak })),
     };
   }
 }
 
-// The give rule of qnx/guard/detector.c, as sim/qnx_standin.py copies it: smoothed over 8 samples, touching at 25 counts
-// over the resting load, a give when the force has risen at least 80 counts and falls 35% of that rise within 40 ms.
-class Detector {
-  constructor(baseline) { this.baseline = baseline; this.ring = []; this.win = []; this.smoothed = baseline; this.peak = baseline; this.touching = false; this.gave = false; }
-  feed(ms, f) {
+// The stop rules of qnx/guard/rules.c, as sim/qnx_standin.py copies them (the give, off there by default, is left out). Counts are raw
+// readings through the 1 kOhm divider. Contact: the force, smoothed over 8 samples, clears the resting load by 40. From contact on, whichever
+// comes first: the target depth (5 mm past contact); the force ceiling (600, before contact too); an obstruction (the running peak of the
+// force rising more than 200 counts per mm over 0.5 mm of travel, from 1 mm past contact); the signal lost (under 15 counts for over 20 ms).
+class Rules {
+  constructor(baseline) {
+    this.baseline = baseline; this.ring = []; this.smoothed = baseline; this.touching = false; this.contactTravel = 0; this.press = 0;
+    this.env = baseline; this.slope = 0; this.hist = []; this.lowSince = null; this.fired = new Set();
+  }
+  once(name) { if (this.fired.has(name)) return false; this.fired.add(name); return true; }
+  envAt(q) {
+    let after = null;
+    for (let i = this.hist.length - 1; i >= 0; i--) {
+      const [p, e] = this.hist[i];
+      if (p <= q) return after === null ? e : e + (after[0] > p ? (q - p) / (after[0] - p) : 0) * (after[1] - e);
+      after = this.hist[i];
+    }
+    return after ? after[1] : this.env;
+  }
+  // One sample with the travel since the run began; returns what it revealed: "contact", "target", "ceiling", "obstruction", "lost".
+  feed(ms, f, travel) {
+    const out = [];
     this.ring.push(f); if (this.ring.length > 8) this.ring.shift();
     const s = this.ring.reduce((a, b) => a + b, 0) / this.ring.length;
-    this.smoothed = s; this.peak = Math.max(this.peak, s);
-    while (this.win.length && this.win[this.win.length - 1][1] <= s) this.win.pop();
-    this.win.push([ms, s]);
-    while (this.win.length > 1 && ms - this.win[0][0] > 40) this.win.shift();
-    const top = this.win[0][1];
-    if (!this.touching && s >= this.baseline + 25) { this.touching = true; return "contact"; }
-    if (this.touching && !this.gave) {
-      const rise = top - this.baseline;
-      if (rise >= 80 && top - s >= 0.35 * rise) { this.gave = true; return "give"; }
+    this.smoothed = s;
+    if (f >= CFG.guard_ceiling && this.once("ceiling")) out.push("ceiling");
+    if (!this.touching) {
+      if (s < this.baseline + 40) return out;
+      this.touching = true; this.contactTravel = travel; this.env = s; out.push("contact");
     }
-    return null;
+    this.press = Math.max(0, travel - this.contactTravel);
+    if (this.press >= CFG.target_mm && this.once("target")) out.push("target");
+    this.env = Math.max(this.env, s);
+    const last = this.hist[this.hist.length - 1];
+    if (last && this.press < last[0] + 0.01) last[1] = this.env;
+    else { this.hist.push([this.press, this.env]); if (this.hist.length > 256) this.hist.shift(); }
+    if (this.press >= 1.0 + 0.5) {
+      this.slope = (this.env - this.envAt(this.press - 0.5)) / 0.5;
+      if (this.slope > 200 && this.once("obstruction")) out.push("obstruction");
+    }
+    if (f < this.baseline + 15) {
+      if (this.lowSince === null) this.lowSince = ms;
+      if (ms - this.lowSince > 20 && this.once("lost")) out.push("lost");
+    } else this.lowSince = null;
+    return out;
   }
 }
 
-// The stand-in for QNX's guard (sim/qnx_standin.py): HOME, RESUME, a speed by a fixed rule in place of the AI planner,
-// a hold on stale or low force, and STOP on the give, the force limit, about 10 mm pressed, 20 s, or the rig halting itself.
+const REASON_TEXT = { lost: "signal lost after contact", ceiling: "force ceiling", obstruction: "obstruction", target: "target depth reached",
+  timeout: "run too long", nostart: "the rig did not start" };
+
+// The stand-in for QNX's guard (sim/qnx_standin.py): HOME, RESUME, a speed by a fixed rule in place of the AI planner (80% in air,
+// 40% after contact, down to 10% over the last 1.2 mm before the target), a hold on stale or low force, and STOP on the rules above,
+// 20 s, or the rig halting itself.
 class StandInGuard {
   constructor(rig) {
     this.rig = rig; this.latched = true; this.speed = 0; this.lastSend = -1;
@@ -837,45 +898,49 @@ class StandInGuard {
     if (t < this.until) return;
     if (this.phase === "gap") { this.phase = "home"; this.tries = 0; }
     if (this.phase === "home") {
-      // Only from the top: a HOME lost on the way is sent again every 150 ms until the rig reports the needle at its start.
-      if (this.tries > 0 && this.latest && this.latest.st & ST_AT_START) { this.phase = "settle"; this.until = t + 0.35; }
-      else { this.send("HOME"); this.tries++; this.until = t + 0.15; }
+      // HOME, then wait while the rig raises the needle (8 mm/s); a HOME lost on the way is sent again every 150 ms.
+      const st = this.latest ? this.latest.st : 0;
+      if (this.tries > 0 && (st & ST_AT_START) && !(st & ST_RISING)) { this.phase = "settle"; this.until = t + 0.35; }
+      else { if (this.tries === 0 || !(st & ST_RISING)) this.send("HOME"); this.tries++; this.until = t + 0.15; }
     } else if (this.phase === "settle") this.startRun(t);
   }
   startRun(t) {
     const base = this.recent.length ? this.recent.reduce((a, b) => a + b, 0) / this.recent.length : 0;
-    this.base = base; this.det = new Detector(base); this.inbox = [];
+    this.base = base; this.rules = new Rules(base); this.inbox = [];
     this.send("RESUME");
-    Object.assign(this, { phase: "run", tStart: t, tResume: t, lastT: t, resumes: 1, holds: 0, held: false, runningSeen: false, low: 0, press: 0 });
+    Object.assign(this, { phase: "run", tStart: t, tResume: t, lastT: t, resumes: 1, holds: 0, held: false, runningSeen: false, low: 0, travel: 0 });
     this.runs++;
   }
   runStep(t) {
-    const det = this.det, fresh = this.inbox;
+    const rules = this.rules, fresh = this.inbox;
     this.inbox = [];
-    let give = false, limit = false, haltState = null, result = null;
+    if (this.speed > 0 && !this.latched) this.travel += this.speed / 100 * CFG.top_speed * (t - this.lastT);
+    this.lastT = t;
+    const stops = [];
+    let haltState = null, result = null;
     for (const [ms, f, st] of fresh) {
-      const ev = det.feed(ms, f);
-      if (ev === "contact") this.say(`contact at force ${det.smoothed.toFixed(0)} (resting ${this.base.toFixed(0)})`);
-      else if (ev === "give") give = true;
-      if (f >= 950) limit = true;
+      for (const ev of rules.feed(ms, f, this.travel)) {
+        if (ev === "contact") this.say(`contact at force ${rules.smoothed.toFixed(0)} (resting ${this.base.toFixed(0)}): depth counts from here`);
+        else stops.push(ev);
+      }
       this.low = this.base > 40 && f < this.base - 40 ? this.low + 1 : 0;
       if (!(st & ST_LATCHED)) this.runningSeen = true;
       else if (this.runningSeen && haltState === null) haltState = st;
     }
+    if (rules.touching && this.travel - rules.contactTravel >= CFG.target_mm && rules.once("target")) { rules.press = this.travel - rules.contactTravel; stops.push("target"); }
     const stale = this.latest === null || t - this.latest.t > 0.025;
-    if (det.touching && this.speed > 0 && !this.latched) this.press += this.speed / 100 * CFG.top_speed * (t - this.lastT);
-    this.lastT = t;
     const st = this.latest ? this.latest.st : 0;
     if (!this.runningSeen && (st & ST_LATCHED) && !stale && t - this.tResume > 0.1) {
       // The RESUME was lost on the way, or the rig's stop button holds it.
-      if ((st & ST_BUTTON) || this.resumes >= 5) result = "the rig did not start";
+      if ((st & ST_BUTTON) || this.resumes >= 5) result = "nostart";
       else { this.send("RESUME"); this.resumes++; this.tResume = t; return; }
-    } else if (haltState !== null && !give) {
-      result = `the rig halted it (${haltState & ST_CUTOUT ? "cut-out" : haltState & ST_BUTTON ? "stop button" : "latched"})`;
-    } else if (give) result = this.low > 0 ? "sensor fault" : "the skin gave";
-    else if (limit) result = "force limit";
-    else if (this.press > 10) result = "pressed too deep";
-    else if (t - this.tStart > 20) result = "run too long";
+    } else if (haltState !== null && !stops.length) {
+      this.say(`the rig halted the needle itself (${haltState & ST_CUTOUT ? "cut-out" : haltState & ST_BUTTON ? "stop button" : "latched"}); run over`);
+      this.phase = "gap"; this.until = t + 2.0; return;
+    } else if (stops.length) {
+      const order = ["lost", "ceiling", "obstruction", "target"];
+      result = stops.reduce((a, b) => (order.indexOf(a) <= order.indexOf(b) ? a : b));
+    } else if (t - this.tStart > 20) result = "timeout";
     else if (stale || this.low >= 3) {
       if (!this.held) { this.holds++; this.say("HOLD: " + (stale ? "force data stale" : "force below the resting load")); }
       this.held = true;
@@ -883,13 +948,19 @@ class StandInGuard {
     } else {
       if (this.held) this.say("fault cleared: advancing");
       this.held = false;
-      let want = !det.touching ? 80 : det.peak - det.smoothed >= Math.max(0.05 * (det.peak - this.base), 10) ? 10 : 40;
-      if (det.touching) want = Math.min(want, 40);
+      let want = 80;
+      if (rules.touching) {
+        const left = CFG.target_mm - rules.press;
+        want = left >= 1.2 ? 40 : left <= 0.4 ? 10 : 10 + Math.round(30 * (left - 0.4) / 0.8);
+      }
       if (want !== this.speed) this.send("SPEED", want);
     }
     if (result !== null) {
+      this.rig.guardReason = result;
       this.send("STOP");
-      this.say(`STOP: ${result}. Run ${this.runs}: resting ${this.base.toFixed(0)}, peak ${det.peak.toFixed(0)}, pressed about ${this.press.toFixed(1)} mm, ${this.holds} hold(s)`);
+      this.say(`STOP: ${REASON_TEXT[result]}. Run ${this.runs}: ` + (rules.touching
+        ? `${rules.press.toFixed(2)} mm past contact, force ${rules.smoothed.toFixed(0)}, slope ${rules.slope.toFixed(0)} counts/mm`
+        : "no contact") + `, ${this.holds} hold(s)`);
       this.phase = "gap"; this.until = t + 2.0;
     }
   }
@@ -930,11 +1001,7 @@ function pressStop() {
 }
 $("stopBtn").addEventListener("click", pressStop);
 $("svgbtn").addEventListener("click", pressStop);
-let sound = false, actx = null;
-$("soundBtn").addEventListener("click", () => {
-  sound = !sound; $("soundBtn").setAttribute("aria-pressed", String(sound));
-  if (sound && !actx) actx = new (window.AudioContext || window.webkitAudioContext)();
-});
+$("layerBtn").addEventListener("click", () => control(() => rig.setLayer($("layerBtn").getAttribute("aria-pressed") !== "true")));
 
 function buildControls(st) {
   const box = $("skins");
@@ -996,7 +1063,7 @@ function renderState() {
 
   // readouts
   $("roForce").textContent = st.force;
-  $("roDepth").textContent = fmt(st.pos, 1);
+  $("roDepth").textContent = st.depth == null ? "-" : fmt(st.depth, 2);
   $("roSpeed").textContent = st.speed;
   $("lastCmd").textContent = q.last_cmd || "none yet";
 
@@ -1016,42 +1083,58 @@ function renderState() {
     const on = !!st.faults[b.dataset.id];
     b.classList.toggle("on", on); b.setAttribute("aria-pressed", String(on));
   }
+  const lb = $("layerBtn");
+  lb.classList.toggle("on", st.layer.on); lb.setAttribute("aria-pressed", String(st.layer.on));
+  lb.querySelector(".d").textContent = `A coin ${fmt(st.layer.mm, 0)} mm past first touch: the force climbs far faster than skin, and the guard stops on the obstruction.`
+    + (st.layer.on !== !!st.layer.current ? " Goes in at the next HOME." : "");
   renderCounts(st);
   renderRuns(st);
 }
 
 function renderWhy(st) {
   const h = st.last_halt, lim = st.limits;
+  const sign = (x) => (x >= 0 ? "+" : "") + fmt(x, 2);
   let kind, title, text, meta = "";
   if (!st.latched) {
     kind = st.speed > 0 ? { color: "green", icon: "play" } : { color: "amber", icon: "pausehold" };
     title = st.speed > 0 ? "Running: no stop yet" : "Held by the guard";
-    text = st.speed > 0 ? `The stand-in guard is driving the needle at ${st.speed}%. It stops it when the force rises, peaks and drops.`
+    text = st.speed > 0 ? `The stand-in guard is driving the needle at ${st.speed}%. It stops it ${fmt(lim.target_mm, 0)} mm past contact, or earlier on its force ceiling, an obstruction or a lost signal.`
       : "The guard has the needle still at speed 0. It holds while a fault lasts and advances when it clears.";
-    if (h) meta = `Last stop: ${KIND[h.kind].short}, run ${h.run}`;
+    if (h) meta = `Last stop: ${(h.reason ? REASON[h.reason] : KIND[h.kind] || KIND.other).short}, run ${h.run}`;
+  } else if (st.rising) {
+    kind = { color: "blue", icon: "up" };
+    title = "Rising to the start";
+    text = "HOME raises the needle at 8 mm/s, as the Uno's firmware does. A fresh skin goes in when it reaches the start, and the guard waits for that before it starts the next run.";
   } else if (!h || st.halt_kind === null) {
     kind = { color: "blue", icon: "cpu" };
     title = "Waiting to start";
     text = "The rig starts latched, as the Uno does after power-up. The stand-in guard starts each run with HOME and RESUME.";
   } else {
-    const k = KIND[h.kind] || KIND.other;
+    const k = h.reason ? REASON[h.reason] : (KIND[h.kind] || KIND.other);
     kind = k; title = k.title;
+    const where = h.touched ? `The tip is ${fmt(h.depth, 2)} mm past first touch (${sign(h.past_target)} mm from the target).` : "The tip had not reached the skin.";
     if (h.kind === "guard") {
       if (!h.moving) text = "The stand-in guard sent STOP while the needle was still.";
-      else if (h.gave) text = `The stand-in guard sent STOP ${fmt(h.past_give, 3)} mm after the skin gave.` + (h.missed ? ` That is past the ${fmt(lim.nogo_mm)} mm no-go depth: a missed stop.` : "");
-      else text = h.skin_gives === false ? "The stand-in guard sent STOP. This skin never gives, so the stop came from one of the guard's other limits: force, depth or run time." : "The stand-in guard sent STOP before the skin gave.";
+      else if (h.reason === "target") text = `The guard stopped the needle ${fmt(lim.target_mm, 0)} mm past the point where it touched the skin: the normal end of a run. ${where}`;
+      else if (h.reason === "obstruction") text = `The force climbed faster than skin does: its peak rose more than 200 counts per mm over the last 0.5 mm. ${h.into_layer != null ? `The tip is ${fmt(h.into_layer, 2)} mm into the hard layer.` : where}`;
+      else if (h.reason === "ceiling") text = `A reading reached the guard's force ceiling of ${lim.guard_ceiling} counts before the target. ${where}`;
+      else if (h.reason === "lost") text = `After contact the reading stayed under 15 counts for more than 20 ms: the needle has come out, or the sensor has failed. ${where}`;
+      else if (h.reason === "timeout") text = "The run went on for 20 s without another stop.";
+      else if (h.reason === "nostart") text = "The rig stayed latched after five RESUMEs, or its stop button held it.";
+      else text = `The stand-in guard sent STOP. ${where}`;
+      if (h.missed) text += ` That is past the no-go depth, ${fmt(lim.target_mm + lim.nogo_mm, 0)} mm past first touch: a missed stop.`;
     } else if (h.kind === "cutout") text = `No command line from the guard for ${lim.cutout_ms} ms, so the rig halted the needle itself. It stays latched until the guard sends RESUME.`;
     else if (h.kind === "button") text = h.moving ? "The rig's stop button halted the needle. The guard reads it in the rig's state and ends the run." : "The stop button was pressed while the needle was still; the rig reports it to the guard.";
     else if (h.kind === "limit") text = `The needle reached ${fmt(lim.travel_limit_mm, 0)} mm, the rig's own travel backstop.`;
-    else if (h.kind === "ceiling") text = `The force passed ${lim.force_ceiling} counts, the rig's own backstop behind the guard's force limit.`;
+    else if (h.kind === "ceiling") text = `The force passed ${lim.force_ceiling} counts, the rig's own backstop behind the guard's ceiling of ${lim.guard_ceiling}.`;
     else text = h.why;
-    meta = `Run ${h.run} · needle at ${fmt(h.pos, 2)} mm · ` + (h.gave ? `skin gave, ${fmt(h.past_give, 3)} mm before the stop` : "no give");
+    meta = `Run ${h.run} · ` + (h.touched ? `${fmt(h.depth, 2)} mm past first touch` : "no contact") + (h.layer ? " · hard layer in" : "");
     if (h.missed) meta += " · missed stop";
   }
   const big = $("whyBig");
   big.className = "big t-" + kind.color;
   big.innerHTML = svgI(kind.icon);
-  $("whyTile").className = "tile t-" + (kind.color === "green" ? "green" : kind.color);
+  $("whyTile").className = "tile t-" + kind.color;
   $("whyTitle").textContent = title;
   $("whyText").textContent = text;
   $("whyMeta").textContent = meta;
@@ -1060,10 +1143,10 @@ function renderWhy(st) {
 function renderCounts(st) {
   const c = st.counts;
   const items = [
-    ["Runs", c.runs, "var(--green)"], ["Stopped by the guard", c.halt_guard, "var(--blue)"], ["Skin gave", c.gives, "var(--violet)"],
-    ["Missed stops", c.missed, "var(--red)"], ["Cut-outs", c.halt_cutout, "var(--red)"], ["Stop button", c.halt_button, "var(--red)"],
-    ["Travel limit", c.halt_limit, "var(--red)"], ["Force ceiling", c.halt_ceiling, "var(--red)"],
-    ["Lines garbled", c.garbled, "var(--amber)"], ["Lines lost to silence", c.silenced, "var(--amber)"],
+    ["Runs", c.runs, "var(--blue)"], ["At the target depth", c.guard_target, "var(--green)"], ["Obstruction", c.guard_obstruction, "var(--violet)"],
+    ["Guard's force ceiling", c.guard_ceiling, "var(--red)"], ["Signal lost", c.guard_lost, "var(--amber)"], ["Missed stops", c.missed, "var(--red)"],
+    ["Cut-outs", c.halt_cutout, "var(--red)"], ["Stop button", c.halt_button, "var(--red)"], ["Travel limit", c.halt_limit, "var(--red)"],
+    ["Rig's force ceiling", c.halt_ceiling, "var(--red)"], ["Lines garbled", c.garbled, "var(--amber)"], ["Lines lost to silence", c.silenced, "var(--amber)"],
   ];
   const box = $("counts");
   if (box.childElementCount !== items.length) box.innerHTML = items.map(() => '<div class="count"><span><i></i><em></em></span><b></b></div>').join("");
@@ -1076,11 +1159,13 @@ function renderCounts(st) {
 }
 
 function renderRuns(st) {
-  const SK = { practice: "practice", soft: "soft", tough: "tough", varied: "varied" };
+  const SK = { practice: "practice", stiff: "stiff", varied: "varied" };
   const rows = st.history.slice().reverse().map((r) => {
-    const by = r.kind ? (KIND[r.kind] || KIND.other).short : (r.halted_by ? r.halted_by : "running");
-    const past = r.past_give == null ? "-" : `${fmt(r.past_give, 3)} mm`;
-    return `<tr><td>${r.run}</td><td>${SK[r.skin] || r.skin}</td><td>${r.gave_at == null ? "no give" : fmt(r.gave_at, 2) + " mm"}</td><td>${by}</td><td class="${r.missed ? "miss" : ""}">${past}${r.missed ? " (missed)" : ""}</td></tr>`;
+    const by = r.reason ? REASON[r.reason].short : r.kind ? (KIND[r.kind] || KIND.other).short : (r.halted_by ? r.halted_by : "running");
+    const skin = (SK[r.skin] || r.skin) + (r.layer ? " + hard layer" : "");
+    const depth = r.depth == null ? "no contact" : `${fmt(r.depth, 2)} mm` + (r.into_layer != null ? ` (${fmt(r.into_layer, 2)} into the layer)` : "");
+    const off = r.past_target == null ? "-" : `${r.past_target >= 0 ? "+" : ""}${fmt(r.past_target, 2)} mm`;
+    return `<tr><td>${r.run}</td><td>${skin}</td><td>${by}</td><td>${depth}</td><td class="${r.missed ? "miss" : ""}">${off}${r.missed ? " (missed)" : ""}</td></tr>`;
   });
   $("runs").innerHTML = rows.join("");
   $("runsEmpty").style.display = rows.length ? "none" : "block";
@@ -1094,7 +1179,7 @@ function addLog(items) {
     lastLogNo = x.no;
     const li = document.createElement("li");
     const t = x.text;
-    li.className = /FAULT/.test(t) ? "fault" : /^HALT|^halt/.test(t) ? (/guard/.test(t) ? "guard" : "halt") : /^GIVE|MISSED/.test(t) ? "give" : /^stand-in guard/.test(t) ? "guard" : "";
+    li.className = /FAULT/.test(t) ? "fault" : /^HALT|^halt/.test(t) ? (/guard/.test(t) ? "guard" : "halt") : /^CONTACT|^HARD LAYER|MISSED/.test(t) ? "event" : /^stand-in guard/.test(t) ? "guard" : "";
     li.innerHTML = `<time>${x.t.toFixed(2)} s</time><span></span>`;
     li.querySelector("span").textContent = t;
     ul.prepend(li);
@@ -1114,7 +1199,8 @@ function renderRig() {
   const lim = state.limits;
   const skinY = G.tip0 + lim.contact_mm * G.k;
   const tipY = G.tip0 + pos * G.k;
-  const key = [pos, tent, force, state.led, skinY, state.faults.unplug].join(",");
+  const layerMm = state.layer.current;
+  const key = [pos, tent, force, state.led, skinY, state.faults.unplug, layerMm].join(",");
   if (key === lastSvgKey) return;
   lastSvgKey = key;
 
@@ -1128,13 +1214,21 @@ function renderRig() {
   $("tent").setAttribute("d", tent > 0.01
     ? `M${cx - rx + 6} ${skinY} C${cx - 58} ${skinY + 2} ${cx - 22} ${dip} ${cx} ${dip} C${cx + 22} ${dip} ${cx + 58} ${skinY + 2} ${cx + rx - 6} ${skinY} Z`
     : "");
-  const through = pos * G.k > skinY - G.tip0 && tent < 0.05;
-  $("hole").setAttribute("cy", skinY);
-  $("hole").setAttribute("opacity", through ? 0.9 : 0);
+  $("hole").setAttribute("opacity", 0);
   $("piezo").setAttribute("cy", skinY + 10);
-  $("rip1").setAttribute("cy", skinY); $("rip2").setAttribute("cy", skinY + 10);
+  $("lblPiezo").setAttribute("y", skinY + 14);
   $("lblSkin").setAttribute("y", skinY - 22);
-  $("popRect").setAttribute("y", skinY - 48); $("popTxt").setAttribute("y", skinY - 29);
+  // the target depth past the skin's surface, and the hard layer under the skin
+  const targetY = skinY + lim.target_mm * G.k;
+  for (const id of ["targetLine", "targetLbl"]) $(id).setAttribute("opacity", 0.9);
+  $("targetLine").setAttribute("y1", targetY); $("targetLine").setAttribute("y2", targetY);
+  $("targetLbl").setAttribute("y", targetY + 4);
+  $("targetLbl").textContent = `target ${fmt(lim.target_mm, 0)} mm`;
+  $("coin").setAttribute("opacity", layerMm ? 1 : 0);
+  if (layerMm) {
+    const cy = skinY + layerMm * G.k + 7;   // under the skin, which the needle drags down onto it
+    $("coinBody").setAttribute("cy", cy); $("coinLbl").setAttribute("y", cy + 4);
+  }
   // legs reach up to the hoop
   const legs = $("legs").children;
   legs[0].setAttribute("y", skinY + 8); legs[0].setAttribute("height", 434 - skinY - 8);
@@ -1184,22 +1278,6 @@ function renderRig() {
   $("ledglow").setAttribute("fill", LEDC[state.led] + "59");
 }
 
-function pop() {
-  for (const id of ["rip1", "rip2"]) {
-    const el = $(id); el.classList.remove("go"); void el.getBBox(); el.classList.add("go");
-  }
-  const tag = $("popTag");
-  tag.setAttribute("opacity", 1);
-  setTimeout(() => tag.setAttribute("opacity", 0), 900);
-  if (sound && actx) {
-    const len = Math.floor(actx.sampleRate * 0.04);
-    const buf = actx.createBuffer(1, len, actx.sampleRate);
-    const d = buf.getChannelData(0);
-    for (let i = 0; i < len; i++) d[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / len, 4);
-    const src = actx.createBufferSource(); src.buffer = buf; src.connect(actx.destination); src.start();
-  }
-}
-
 // ---- the chart ----
 function fitCanvas(c) {
   const r = c.getBoundingClientRect(), dpr = window.devicePixelRatio || 1;
@@ -1219,7 +1297,7 @@ function lowerBound(arr, x) {
 function chartWindow() {
   const n = S.t.length;
   const now = n ? S.t[n - 1] : 0;
-  let start = null, end = now, halt = null, contact = null, give = null;
+  let start = null, end = now, halt = null, contact = null, layer = null;
   for (let i = marks.length - 1; i >= 0; i--) if (marks[i].kind === "resume") { start = marks[i].t; break; }
   if (start !== null && S.t.length && start < S.t[0]) start = null;
   if (start !== null) {
@@ -1227,13 +1305,13 @@ function chartWindow() {
       if (m.t < start) continue;
       if (m.kind === "halt" && !halt) halt = m;
       if (m.kind === "contact" && !contact) contact = m;
-      if (m.kind === "give" && !give) give = m;
+      if (m.kind === "layer" && !layer) layer = m;
     }
     if (halt) end = Math.min(now, halt.t + 1.5);
     const t0 = start - 0.5;
-    return { t0, t1: Math.max(end, t0 + 6), tEnd: end, origin: start, halt, contact, give, run: true };
+    return { t0, t1: Math.max(end, t0 + 6), tEnd: end, origin: start, halt, contact, layer, run: true };
   }
-  return { t0: now - 6, t1: now, tEnd: now, origin: now, halt: null, contact: null, give: null, run: false };
+  return { t0: now - 6, t1: now, tEnd: now, origin: now, halt: null, contact: null, layer: null, run: false };
 }
 
 function drawChart() {
@@ -1272,9 +1350,7 @@ function drawChart() {
   // samples in the window, aggregated per pixel column
   const i0 = Math.max(0, lowerBound(S.t, win.t0) - 1), i1 = lowerBound(S.t, win.tEnd + 0.001);
   const cols = new Map();
-  let peak = null;
-  const peakEnd = win.give ? win.give.t + 0.02 : win.halt ? win.halt.t : Infinity;
-  const held = [];
+  let atStop = null;
   for (let i = i0; i < i1; i++) {
     const t = S.t[i], x = Math.round(X(t));
     let c = cols.get(x);
@@ -1283,7 +1359,7 @@ function drawChart() {
     if (S.f[i] > c.max) c.max = S.f[i];
     c.spd = S.spd[i];
     if (!(S.bits[i] & 1) && S.spd[i] === 0) c.held = true;
-    if (win.run && t >= win.origin && t <= peakEnd && (!peak || S.f[i] > peak.f)) peak = { t, f: S.f[i] };
+    if (win.halt && t <= win.halt.t) atStop = { t, f: S.f[i] };
   }
   const xs = [...cols.keys()].sort((a, b) => a - b);
 
@@ -1292,11 +1368,13 @@ function drawChart() {
     ctx.fillStyle = "rgba(245,158,11,.13)";
     for (const x of xs) if (cols.get(x).held && x >= X(win.origin)) ctx.fillRect(x, P.t, 1.2, H);
   }
-  // ceiling
+  // the guard's ceiling and the rig's
   if (state) {
-    const yc = Y(state.limits.force_ceiling);
-    ctx.setLineDash([6, 6]); ctx.strokeStyle = "rgba(220,38,38,.55)"; ctx.lineWidth = 1.5;
-    ctx.beginPath(); ctx.moveTo(P.l, yc); ctx.lineTo(P.l + W, yc); ctx.stroke(); ctx.setLineDash([]);
+    for (const [f, color] of [[state.limits.guard_ceiling, "rgba(217,119,6,.7)"], [state.limits.force_ceiling, "rgba(220,38,38,.55)"]]) {
+      const yc = Y(f);
+      ctx.setLineDash([6, 6]); ctx.strokeStyle = color; ctx.lineWidth = 1.5;
+      ctx.beginPath(); ctx.moveTo(P.l, yc); ctx.lineTo(P.l + W, yc); ctx.stroke(); ctx.setLineDash([]);
+    }
   }
   // fill and line
   if (xs.length) {
@@ -1321,18 +1399,20 @@ function drawChart() {
     ctx.beginPath(); ctx.moveTo(x, P.t); ctx.lineTo(x, P.t + H); ctx.stroke(); ctx.setLineDash([]);
     labels.push({ x, text, color });
   };
-  if (win.contact) vline(win.contact.t, "#9aa0bb", "contact", [4, 4]);
-  if (win.give) vline(win.give.t, "#7c3aed", win.give.pop ? "skin gave · pop" : "skin gave");
+  const STOPC = { green: "#16a34a", violet: "#7c3aed", red: "#dc2626", amber: "#d97706", blue: "#2f6bea" };
+  if (win.contact) vline(win.contact.t, "#9aa0bb", "contact: depth counts from here", [4, 4]);
+  if (win.layer) vline(win.layer.t, "#7c3aed", "hard layer", [2, 3]);
   if (win.halt) {
-    const k = win.halt.halt;
-    vline(win.halt.t, k === "guard" ? "#2f6bea" : "#dc2626", k === "guard" ? "STOP from the guard" : (KIND[k] || KIND.other).title.toLowerCase());
+    const k = win.halt.halt, r = win.halt.reason;
+    const info = r ? REASON[r] : k === "guard" ? KIND.guard : (KIND[k] || KIND.other);
+    vline(win.halt.t, STOPC[info.color] || "#dc2626", info.title.toLowerCase());
   }
-  if (peak && win.run && peak.f > (state ? 120 : 0)) {
-    const x = X(peak.t), y = Y(peak.f);
+  if (atStop && win.halt && win.halt.moving && atStop.f > 30) {
+    const x = X(atStop.t), y = Y(atStop.f);
     ctx.fillStyle = "#0045BB"; ctx.beginPath(); ctx.arc(x, y, 5, 0, Math.PI * 2); ctx.fill();
     ctx.strokeStyle = "#fff"; ctx.lineWidth = 2; ctx.stroke();
-    ctx.fillStyle = "#00317F"; ctx.textAlign = x > P.l + W - 90 ? "right" : "left"; ctx.textBaseline = "bottom";
-    ctx.fillText("peak " + peak.f, x + (ctx.textAlign === "left" ? 8 : -8), y - 6);
+    ctx.fillStyle = "#00317F"; ctx.textAlign = x > P.l + W - 120 ? "right" : "left"; ctx.textBaseline = "bottom";
+    ctx.fillText("force at the stop " + atStop.f, x + (ctx.textAlign === "left" ? 8 : -8), y - 6);
   }
   // marker labels along the top, nudged apart
   labels.sort((a, b) => a.x - b.x);
@@ -1369,10 +1449,6 @@ function drawPiezo(win, X, P) {
   for (let i = i0; i < i1; i++) { const x = Math.round(X(S.t[i])); cols.set(x, Math.max(cols.get(x) || 0, S.p[i])); }
   ctx.fillStyle = "#7c3aed";
   for (const [x, v] of cols) { if (x < P.l || x > P.l + W) continue; const bh = Math.max(1, (v / 1023) * H); ctx.fillRect(x - 0.5, top + H - bh, 1.5, bh); }
-  if (win.give && win.give.pop) {
-    const x = X(win.give.t);
-    if (x >= P.l && x <= P.l + W) { ctx.fillStyle = "#5b21b6"; ctx.textAlign = "left"; ctx.textBaseline = "top"; ctx.fillText("pop", Math.min(x + 6, P.l + W - 34), top + 2); }
-  }
 }
 
 // ---- loop ----

@@ -59,7 +59,7 @@ float pm_force_at(const pm_history_t *h, float q)
     return h->force[lo] + a * (h->force[hi] - h->force[lo]);
 }
 
-int pm_features(const pm_history_t *h, float x[PM_INPUTS])
+int pm_features(const pm_history_t *h, float left_mm, float x[PM_INPUTS])
 {
     if (h->n == 0) {
         return -1;
@@ -74,7 +74,14 @@ int pm_features(const pm_history_t *h, float x[PM_INPUTS])
     }
     x[7] = pm_force_at(h, 0.25f) / fn;
     x[8] = pm_force_at(h, 0.5f) / fn;
+    x[9] = left_mm > 0.0f ? left_mm : 0.0f;
     return 0;
+}
+
+float pm_rise_ahead(float rise_now, float out)
+{
+    float f = rise_now > 0.0f ? rise_now : 0.0f;
+    return (f + PM_FORCE_MIN) * expf(out) - PM_FORCE_MIN;
 }
 
 float pm_predict(const pm_model_t *m, const float x[PM_INPUTS])
@@ -113,7 +120,7 @@ static int read_floats(FILE *f, float *v, int n)
 int pm_load(pm_model_t *m, const char *path, char *err, size_t errlen)
 {
     memset(m, 0, sizeof(*m));
-    m->max_out = 4.0f;
+    m->max_out = 3.0f;
     FILE *f = fopen(path, "r");
     if (f == NULL) {
         snprintf(err, errlen, "cannot open %s", path);
@@ -129,8 +136,8 @@ int pm_load(pm_model_t *m, const char *path, char *err, size_t errlen)
             while ((c = fgetc(f)) != EOF && c != '\n') {
             }
         } else if (strcmp(word, "puncture-planner-model") == 0) {
-            if (fscanf(f, "%d", &version) != 1 || version != 1) {
-                bad = "unknown model version";
+            if (fscanf(f, "%d", &version) != 1 || version != PM_VERSION) {
+                bad = "not a version 2 model (version 1 predicted the distance to a give; retrain)";
             }
         } else if (strcmp(word, "name") == 0) {
             if (fscanf(f, "%63s", m->name) != 1) {
@@ -175,7 +182,7 @@ int pm_load(pm_model_t *m, const char *path, char *err, size_t errlen)
         }
     }
     fclose(f);
-    if (bad == NULL && (version != 1 || inputs != PM_INPUTS || m->n_hidden == 0 || have != HAVE_ALL)) {
+    if (bad == NULL && (version != PM_VERSION || inputs != PM_INPUTS || m->n_hidden == 0 || have != HAVE_ALL)) {
         bad = "incomplete model";
     }
     for (int i = 0; bad == NULL && i < PM_INPUTS; i++) {
@@ -190,13 +197,13 @@ int pm_load(pm_model_t *m, const char *path, char *err, size_t errlen)
     return 0;
 }
 
-int pm_features_sequence(int n, const float *press, const float *force, float *x_out)
+int pm_features_sequence(int n, const float *press, const float *force, const float *left, float *x_out)
 {
     static pm_history_t h;
     pm_history_reset(&h);
     for (int i = 0; i < n; i++) {
         pm_history_add(&h, press[i], force[i]);
-        if (pm_features(&h, &x_out[i * PM_INPUTS]) != 0) {
+        if (pm_features(&h, left[i], &x_out[i * PM_INPUTS]) != 0) {
             return -1;
         }
     }

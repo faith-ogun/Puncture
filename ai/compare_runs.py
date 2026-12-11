@@ -3,10 +3,10 @@
 
     python3 ai/compare_runs.py NAME=TRACE_DIR[,RIG_LOG] [NAME=TRACE_DIR[,RIG_LOG] ...] [--csv out.csv]
 
-For each run: whether the guard stopped it on the give, the speed in force at
-the give, the rig time from contact to the give, and, where the planner sent
-its prediction as a note, how far off the prediction was. From the fake rig's
-log: how far the needle travelled past the give.
+For each run: what stopped it, the speed in force at the target depth, the rig time from
+contact to the target, and, where the planner sent its prediction as a note, how far off the
+predicted force at the target was. From the fake rig's log: how far past the target the tip
+really was when it halted (the tip's own depth past first touch, against the target).
 """
 import argparse
 import re
@@ -19,34 +19,37 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 import traces  # noqa: E402
 
 
-def rig_travel(log):
-    """Travel past the give per rig run, in run order, from the fake rig's summary."""
+def rig_past_target(log):
+    """The tip's depth past the target when it halted, per rig run with contact, in run order,
+    from the fake rig's summary."""
     out = []
     for line in Path(log).read_text().splitlines():
-        m = re.match(r"run (\d+): skin gave at [\d.]+ mm \(peak \d+\); halted ([\d.]+) mm past the give", line)
+        m = re.match(r"run (\d+): contact at [\d.]+ mm; halted [\d.]+ mm past it \(([+-][\d.]+) mm from", line)
         if m:
             out.append((int(m.group(1)), float(m.group(2))))
-        elif re.match(r"run \d+: no give", line):
+        elif re.match(r"run \d+: no contact", line):
             out.append((int(line.split()[1].rstrip(":")), None))
     return [t for _, t in sorted(out)]
 
 
 def per_run(r):
-    c, g = traces.contact_row(r), traces.give_row(r)
-    row = {"run": r["run"], "stop": traces.stop_kind(r), "gave": g is not None and traces.stop_kind(r) == 1}
-    if c is not None and g is not None:
-        row["speed_at_give"] = int(r["speed"][g])
-        row["contact_to_give_s"] = (r["rig_ms"][g] - r["rig_ms"][c]) / 1000.0
-        row["press_at_give_mm"] = r["press_um"][g] / 1000.0
+    c, e = traces.contact_row(r), traces.stop_row(r)
+    stop = traces.stop_kind(r)
+    row = {"run": r["run"], "stop": traces.STOP_NAMES.get(stop, str(stop)), "target": stop == traces.STOP_TARGET}
+    if c is not None and e is not None:
+        row["depth_at_stop_mm"] = r["press_um"][e] / 1000.0
+        row["force_at_stop"] = traces.force_at_stop(r) + r["baseline"]
+        row["speed_at_stop"] = int(r["speed"][e - 1]) if e > 0 else 0
+        row["contact_to_stop_s"] = (r["rig_ms"][e] - r["rig_ms"][c]) / 1000.0
         rows, press, _ = traces.press_steps(r)
         notes = r["note"][rows]
         have = notes >= 0
-        if have.any():
-            actual = row["press_at_give_mm"] - press[have]
-            pred = notes[have] / 1000.0
-            row["ai_error_mm"] = float(np.mean(np.abs(pred - actual)))
-            nearby = actual < 1.0
-            row["ai_error_near_mm"] = float(np.mean(np.abs(pred[nearby] - actual[nearby]))) if nearby.any() else None
+        if have.any() and row["target"]:
+            actual = row["force_at_stop"]
+            err = np.abs(notes[have] - actual)
+            row["ai_error"] = float(np.mean(err))
+            nearby = (r["target_mm"] - press[have]) < 1.0
+            row["ai_error_near"] = float(np.mean(err[nearby])) if nearby.any() else None
     return row
 
 
@@ -60,31 +63,33 @@ def main():
         name, _, rest = spec.partition("=")
         folder, _, log = rest.partition(",")
         rows = [per_run(r) for r in traces.load_dir(folder)]
-        travel = rig_travel(log) if log else []
-        for i, row in enumerate(rows):
+        past = [t for t in rig_past_target(log) if t is not None] if log else []
+        touched = [row for row in rows if "depth_at_stop_mm" in row]
+        for i, row in enumerate(touched):
+            row["rig_past_target_mm"] = past[i] if i < len(past) else None
+        for row in rows:
             row["arm"] = name
-            row["travel_past_give_mm"] = travel[i] if i < len(travel) else None
         all_rows += rows
-        gave = [r for r in rows if r["gave"]]
-        col = lambda k: np.array([r[k] for r in gave if r.get(k) is not None], float)  # noqa: E731
-        sp, tt, tr, er, en = (col("speed_at_give"), col("contact_to_give_s"), col("travel_past_give_mm"),
-                              col("ai_error_mm"), col("ai_error_near_mm"))
-        fmt = lambda v, f: (f % v) if len(np.atleast_1d(v)) and np.all(np.isfinite(v)) else "-"  # noqa: E731
-        table.append([name, str(len(rows)), str(len(gave)),
-                      f"{fmt(np.median(sp) if len(sp) else np.nan, '%.0f')}% (highest {fmt(sp.max() if len(sp) else np.nan, '%.0f')}%)",
-                      f"{fmt(np.median(tt) if len(tt) else np.nan, '%.2f')} s",
-                      f"{fmt(np.median(tr) if len(tr) else np.nan, '%.3f')} mm (most {fmt(tr.max() if len(tr) else np.nan, '%.3f')})",
-                      f"{fmt(er.mean() if len(er) else np.nan, '%.2f')} mm / {fmt(en.mean() if len(en) else np.nan, '%.2f')} mm"])
-    head = ["planner", "runs", "stopped on the give", "speed at the give, median", "contact to give, median",
-            "travel past the give, median", "AI error: whole press / last 1 mm"]
+        hit = [r for r in rows if r["target"]]
+        col = lambda k: np.array([r[k] for r in hit if r.get(k) is not None], float)  # noqa: E731
+        sp, tt, pt, er, en = (col("speed_at_stop"), col("contact_to_stop_s"), col("rig_past_target_mm"),
+                              col("ai_error"), col("ai_error_near"))
+        med = lambda v, f: (f % np.median(v)) if len(v) else "-"  # noqa: E731
+        mx = lambda v, f: (f % np.max(v)) if len(v) else "-"  # noqa: E731
+        mn = lambda v, f: (f % np.mean(v)) if len(v) else "-"  # noqa: E731
+        table.append([name, str(len(rows)), str(len(hit)), f"{med(sp, '%.0f')}% (highest {mx(sp, '%.0f')}%)",
+                      f"{med(tt, '%.2f')} s", f"{med(pt, '%+.3f')} mm (most {mx(pt, '%+.3f')})",
+                      f"{mn(er, '%.0f')} / {mn(en, '%.0f')}"])
+    head = ["planner", "runs", "stopped at the target", "speed at the target, median", "contact to target, median",
+            "tip past the target, median", "AI error, counts: whole press / last 1 mm"]
     widths = [max(len(h), *(len(t[i]) for t in table)) for i, h in enumerate(head)]
     print(" | ".join(h.ljust(w) for h, w in zip(head, widths)))
     print("-+-".join("-" * w for w in widths))
     for t in table:
         print(" | ".join(v.ljust(w) for v, w in zip(t, widths)))
     if a.csv:
-        keys = ["arm", "run", "stop", "gave", "speed_at_give", "contact_to_give_s", "press_at_give_mm",
-                "travel_past_give_mm", "ai_error_mm", "ai_error_near_mm"]
+        keys = ["arm", "run", "stop", "target", "depth_at_stop_mm", "force_at_stop", "speed_at_stop",
+                "contact_to_stop_s", "rig_past_target_mm", "ai_error", "ai_error_near"]
         with open(a.csv, "w") as f:
             f.write(",".join(keys) + "\n")
             for r in all_rows:
