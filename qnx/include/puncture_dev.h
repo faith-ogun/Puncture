@@ -27,6 +27,7 @@
  *         CMD is SPEED (arg 0..100, percent of the servo's top speed),
  *         STOP (arg 0), RESUME (arg 0), HB (heartbeat, arg 0) or
  *         HOME (arg 0: raise the needle to its start position; only while stopped).
+ *         (The rig also takes ZERO, a set-up command sent only by bridge/rig_setup.py on the Mac, never by QNX.)
  *       The rig halts the servo on its own if no valid line arrives for 150 ms.
  *       rm_needle's heartbeat restates the current command (STOP while latched,
  *       SPEED <n> while running), so a command lost on the way is put right

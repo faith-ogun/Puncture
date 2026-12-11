@@ -26,6 +26,9 @@ qnx800/
 qnxlicense*
 *.lic
 
+# bench recordings from bridge/rig_setup.py push
+runs/
+
 # system, environments and build output
 .DS_Store
 __pycache__/

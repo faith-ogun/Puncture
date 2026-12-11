@@ -185,8 +185,9 @@ class StandIn:
 
     # ---- one run ----
     def home(self):
-        """HOME until the rig reports the needle at its start; returns the resting load."""
-        for _ in range(20):
+        """HOME until the rig reports the needle at its start; returns the resting load.
+        Up to 6 s: the Uno (firmware 2) raises the needle at 8 mm/s, 2.5 s from its 20 mm limit."""
+        for _ in range(40):
             if self.link_lost:
                 break
             self.send("HOME")

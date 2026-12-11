@@ -18,7 +18,8 @@ What it checks:
   - force (A0) and piezo (A1): lowest, highest and mean, so a wiring fault shows;
   - with --move: RESUME and SPEED start the servo; when only garbled lines arrive the Uno halts
     itself about 150 ms after the last valid line (its cut-out); HOME brings the needle back to
-    its start; a garbled STOP is ignored and the next STOP halts it.
+    its start (slowly since firmware 2, at 8 mm/s); a garbled STOP is ignored and the next STOP
+    halts it.
 Standard library only. The protocol is in qnx/include/puncture_dev.h.
 """
 
@@ -108,6 +109,12 @@ class Uno:
             if self.state is not None and done(self.state):
                 return True
         return False
+
+    def home(self, seconds=6.0):
+        """HOME until the Uno reports the needle at its start. Since firmware 2 the needle rises
+        at 8 mm/s, so from the 20 mm travel limit it takes 2.5 s; a HOME restated while it rises
+        changes nothing. True if it got there."""
+        return self.until("HOME", lambda st: st & ST_AT_START, tries=int(seconds * 10))
 
     def close(self):
         os.close(self.fd)
@@ -207,7 +214,7 @@ def main():
         steps = int(round(travel / 2.5 * 50))   # SPEED 50 = 2.5 mm/s; one line every 20 ms
         print(f"moving the servo: RESUME, SPEED 50 for {steps / 50:.1f} s (about {travel:.1f} mm), then only garbled lines")
         uno.comments.clear()
-        uno.until("HOME", lambda st: st & ST_AT_START)
+        uno.home()
         uno.until("RESUME", lambda st: not st & ST_LATCHED)
         for _ in range(steps):
             uno.send("SPEED", 50)
@@ -230,7 +237,7 @@ def main():
         else:
             problems.append("no cut-out")
             print("cut-out: none seen")
-        home_ok = uno.until("HOME", lambda st: st & ST_AT_START)
+        home_ok = uno.home()
         print("home:    " + ("back at its start" if home_ok else "NOT at its start"))
         if not home_ok:
             problems.append("HOME did not bring the needle back")
@@ -246,7 +253,7 @@ def main():
                              else f"unexpected (moving after garbled STOP: {still_moving}, latched after STOP: {stopped})"))
         if not (still_moving and stopped):
             problems.append("STOP check")
-        uno.until("HOME", lambda st: st & ST_AT_START)
+        uno.home()
         print("Uno said: " + "; ".join(c for _, c in uno.comments if not c.startswith("stats")))
 
     uno.close()

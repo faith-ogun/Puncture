@@ -9,12 +9,30 @@
  *   rig -> QNX, once a millisecond:   F <seq> <rig_ms> <force_raw> <piezo_raw> <rig_state> *XXXX
  *   QNX -> rig, one line per command:  N <seq> <CMD> <arg> *XXXX
  *                                      CMD: SPEED (0..100), STOP, RESUME, HB (heartbeat), HOME
+ *                                      and, from the Mac's set-up tool only, ZERO (below)
  *   " *XXXX" is a check: the Fletcher-16 sum of the text before it, in hex. A command line whose
  *   check fails is dropped and counted, and does not reset the cut-out. (On 10 Dec 2026 this Uno
  *   R3's USB chip swapped chunks of text between the two directions when both were busy: about
  *   1 command line in 7 arrived garbled.) QNX restates its command every 20 ms, so a dropped
  *   line is put right by the next one, and the cut-out needs 7 bad lines in a row to fire.
  *   Lines starting "#" are comments: QNX ignores them and the bridge prints them.
+ *
+ * HOME (only while halted, the needle still and the stop button not held) raises the needle to
+ * its start slowly, at HOME_MM_S, and says "# home: raising the needle", then
+ * "# home: needle raised" when it gets there. The rig reports "at the start" (rig_state 16) only
+ * then. STOP does not interrupt the rise (QNX restates STOP every 20 ms while latched); the stop
+ * button pauses it ("# home paused: stop button") and a later HOME continues it; RESUME cancels it.
+ *
+ * The start (the servo pulse with the needle raised) is saved on the Uno (EEPROM) and restored
+ * at every boot, so after a reset the servo holds the arm where it already rests. A hobby servo
+ * has no position feedback: a start written anywhere else makes the arm snap there.
+ * ZERO <tenths> sets it: "make the start tenths/10 mm above where the needle is now". Accepted
+ * only while halted, not rising, the needle still and the stop button not held, for 0..300
+ * tenths. The Mac restates the line with the same <seq> until "# start set: <us> us" comes back,
+ * and a ZERO whose <seq> matches the last one applied is only acknowledged again (ZERO is not
+ * idempotent). The servo does not move at that instant; with tenths above 0 the needle then rises
+ * slowly to the new start. A start the servo cannot reach, at the start or TRAVEL_LIMIT_MM below
+ * it, is refused with a "# ZERO refused: ..." comment. QNX never sends ZERO.
  *
  * The rig halts the needle and latches (until RESUME from QNX) when:
  *   - no command line arrives for 150 ms while the needle moves (the cut-out: QNX, the bridge
@@ -25,7 +43,9 @@
  * It also starts latched after power-up or a reset (opening the USB port resets the Uno).
  *
  * rig_state bits: 1 latched, 2 halted by the cut-out, 4 moving, 8 halted by the stop button,
- * 16 at the start position (the guard arms only then: a HOME can be garbled on the way too).
+ * 16 at the start position (the guard arms only then: a HOME can be garbled on the way too),
+ * 32 rising to the start after HOME or ZERO (for the Mac's set-up tool, since comments carry no
+ * check; QNX ignores it).
  *
  * Wiring (Uno):
  *   D9          servo signal. The servo is powered from the 4 x AA pack (6 V), not the Uno;
@@ -39,15 +59,17 @@
  * With nothing wired but USB, the rig still runs: the force reads whatever the open pin picks up,
  * the stop button reads "not pressed" and the servo pin drives nothing.
  *
- * To set on the built rig (Sat 12): SERVO_START_US (the needle raised), SERVO_DIR (which way
- * lowers it) and ARM_MM (horizontal distance from the servo shaft to the needle tip).
+ * To set on the built rig (Sat 12): SERVO_DIR (which way lowers it) and ARM_MM (horizontal
+ * distance from the servo shaft to the needle tip). The start is set on the rig with
+ * bridge/rig_setup.py (find, nudge) and saved on the Uno; SERVO_START_US is used only until then.
  *
  * Demonstration model, not for clinical use.
  */
 #include <Servo.h>
 #include <LiquidCrystal.h>
+#include <EEPROM.h>
 
-#define FW_VERSION       1
+#define FW_VERSION       2
 #ifndef BAUD
 #define BAUD             1000000UL
 #endif
@@ -56,7 +78,7 @@
 
 // The needle drive
 #define SERVO_PIN        9
-#define SERVO_START_US   1500       // pulse width with the needle raised; set on the rig
+#define SERVO_START_US   1500       // the start until one is saved on the Uno (ZERO, from rig_setup.py)
 #define SERVO_DIR        (-1)       // +1 or -1: the direction that lowers the needle; -1 on the built rig (10 Dec: +1 turned the horn away from the hoop)
 #define SERVO_MIN_US     700
 #define SERVO_MAX_US     2300
@@ -64,6 +86,9 @@
 #define ARM_MM           50.0f      // shaft to needle tip, horizontally; set on the rig
 #define TOP_MM_S         5.0f       // SPEED 100 = 5 mm/s, as the guard and the fake rig assume
 #define TRAVEL_LIMIT_MM  20.0f      // the rig's own backstop on travel from the start
+#define HOME_MM_S        8.0f       // HOME raises the needle this fast (20 mm takes 2.5 s, inside the guard's ARM wait)
+#define ZERO_MAX_TENTHS  300        // ZERO sets the start at most 30.0 mm above the needle
+#define START_MAGIC      0x5053     // marks a saved start in EEPROM
 
 // The sensors and controls
 #define FORCE_PIN        A0
@@ -83,6 +108,7 @@
 #define ST_MOVING  0x4
 #define ST_BUTTON  0x8
 #define ST_AT_START 0x10
+#define ST_RISING  0x20
 
 enum Halt { H_NONE, H_POWERUP, H_QNX, H_CUTOUT, H_BUTTON, H_CEILING, H_LIMIT };
 static const char *const HALT_NAME[] = { "none", "power-up", "STOP from QNX", "CUT-OUT: no word from QNX for 150 ms",
@@ -97,7 +123,11 @@ static bool latched = true;
 static uint8_t halted_by = H_POWERUP;
 static uint8_t speed_pct = 0;
 static float pos_mm = 0.0f;              // needle travel from the start, estimated from the servo command
+static int start_us = SERVO_START_US;    // the pulse with the needle at its start; loaded from EEPROM
 static int servo_us = SERVO_START_US;
+static bool homing = false;              // HOME is raising the needle (only while latched)
+static bool zero_seq_set = false;        // the <seq> of the last ZERO applied, so a restated one is not applied twice
+static uint32_t zero_seq = 0;
 static uint32_t last_line_ms = 0;        // the last valid command line
 static uint32_t seq = 0;
 static uint32_t next_us = 0;
@@ -122,6 +152,12 @@ static void comment(const char *what) {
   Serial.println(what);
 }
 
+// The same for fixed text kept in flash (F("...")): on the Uno, plain string literals use RAM.
+static void comment(const __FlashStringHelper *what) {
+  Serial.print(F("# "));
+  Serial.println(what);
+}
+
 // A halt keeps its first reason: QNX restates STOP every 20 ms, and that must not hide a
 // cut-out on the LED, the LCD or in rig_state. Only a press of the stop button overrides it.
 static void halt(uint8_t why) {
@@ -137,8 +173,13 @@ static void halt(uint8_t why) {
   }
 }
 
+// The pulse change for mm of lowering, rounded to the nearest microsecond.
+static int lower_us(float mm) {
+  return (int)(SERVO_DIR * mm * us_per_mm() + (SERVO_DIR > 0 ? 0.5f : -0.5f));
+}
+
 static void set_servo() {
-  int us = SERVO_START_US + (int)(SERVO_DIR * pos_mm * us_per_mm() + (SERVO_DIR > 0 ? 0.5f : -0.5f));
+  int us = start_us + lower_us(pos_mm);
   if (us < SERVO_MIN_US) us = SERVO_MIN_US;
   if (us > SERVO_MAX_US) us = SERVO_MAX_US;
   if (us != servo_us) {
@@ -147,23 +188,115 @@ static void set_servo() {
   }
 }
 
-static void command(const char *cmd, long arg) {
+// The saved start, at EEPROM address 0. A blank or foreign EEPROM fails the magic or the check.
+struct SavedStart {
+  uint16_t magic;
+  int16_t us;
+  uint16_t check;
+};
+
+static uint16_t start_check(int16_t us) { return (uint16_t)~(START_MAGIC + (uint16_t)us); }
+
+static void load_start() {
+  SavedStart s;
+  EEPROM.get(0, s);
+  if (s.magic == START_MAGIC && s.check == start_check(s.us) && s.us >= SERVO_MIN_US && s.us <= SERVO_MAX_US) {
+    start_us = s.us;
+  } else {
+    start_us = SERVO_START_US;
+  }
+}
+
+static void save_start() {
+  SavedStart s = { START_MAGIC, (int16_t)start_us, start_check((int16_t)start_us) };
+  EEPROM.put(0, s);   // rewrites only the bytes that changed, about 3.3 ms each; set-up only
+}
+
+static bool button_held() { return button_low_ticks >= 5; }
+
+static void say_start_set() {
+  Serial.print(F("# start set: "));
+  Serial.print(start_us);
+  Serial.println(F(" us"));
+}
+
+// ZERO <tenths>: make the start tenths/10 mm above where the needle is now (see the top).
+static void zero(long tenths, uint32_t line_seq) {
+  if (zero_seq_set && line_seq == zero_seq) {   // the Mac restating a ZERO already applied
+    say_start_set();
+    return;
+  }
+  const __FlashStringHelper *why = NULL;
+  int new_start = 0;
+  float mm = tenths * 0.1f;
+  if (!latched || speed_pct) {
+    why = F("the needle is not halted");
+  } else if (homing) {
+    why = F("the needle is still rising");
+  } else if (button_held()) {
+    why = F("stop button held");
+  } else if (tenths < 0 || tenths > ZERO_MAX_TENTHS) {
+    why = F("0 to 300 tenths of a mm only");
+  } else {
+    // start_us + SERVO_DIR * (pos_mm - mm) * us_per_mm(), arranged so that set_servo() below
+    // rounds back to exactly the pulse the servo has now: the needle does not move.
+    new_start = servo_us - lower_us(mm);
+    int deepest = new_start + lower_us(TRAVEL_LIMIT_MM);
+    if (new_start < SERVO_MIN_US || new_start > SERVO_MAX_US || deepest < SERVO_MIN_US || deepest > SERVO_MAX_US) {
+      why = F("beyond the servo's range");
+    }
+  }
+  if (why) {
+    Serial.print(F("# ZERO refused: "));
+    Serial.println(why);
+    return;
+  }
+  start_us = new_start;
+  pos_mm = mm;
+  zero_seq = line_seq;
+  zero_seq_set = true;
+  set_servo();     // the same pulse as before
+  save_start();    // blocks a few ms; acceptable while latched, during set-up
+  say_start_set();
+  if (tenths > 0) {
+    homing = true;
+    comment(F("home: raising the needle"));
+  }
+}
+
+static void command(const char *cmd, long arg, uint32_t line_seq) {
   if (!strcmp(cmd, "HB")) {
     return;
   } else if (!strcmp(cmd, "STOP")) {
-    halt(H_QNX);
+    halt(H_QNX);   // does not interrupt a HOME's rise: QNX restates STOP every 20 ms while latched
   } else if (!strcmp(cmd, "RESUME")) {
     latched = false;
     halted_by = H_NONE;
-    comment("resume");
+    if (homing) {
+      homing = false;
+      comment(F("home stopped: RESUME"));
+    }
+    comment(F("resume"));
   } else if (!strcmp(cmd, "HOME")) {
     if (!latched || speed_pct) {
-      comment("HOME ignored: the needle is not halted");
+      comment(F("HOME ignored: the needle is not halted"));
       return;
     }
-    pos_mm = 0.0f;
-    set_servo();
-    comment("home: needle raised");
+    if (button_held()) {
+      comment(F("HOME ignored: stop button held"));
+      return;
+    }
+    if (pos_mm <= 0.0f) {
+      pos_mm = 0.0f;
+      homing = false;
+      set_servo();
+      comment(F("home: needle raised"));
+    } else if (!homing) {   // a HOME restated while the needle rises changes nothing
+      homing = true;
+      comment(F("home: raising the needle"));
+    }
+  } else if (!strcmp(cmd, "ZERO")) {
+    zero(arg, line_seq);
   } else if (!strcmp(cmd, "SPEED")) {
     if (latched) return;      // a halted rig moves only after RESUME
     if (arg < 0) arg = 0;
@@ -240,11 +373,12 @@ static void handle_line(char *s) {
     report_bad(raw);
     return;
   }
+  uint32_t line_seq = strtoul(tok[1], NULL, 10);   // used only by ZERO
   uint32_t now_ms = millis();
   if (lines_in && now_ms - last_line_ms > gap_ms) gap_ms = now_ms - last_line_ms;
   last_line_ms = now_ms;
   lines_in++;
-  command(tok[2], arg);
+  command(tok[2], arg, line_seq);
 }
 
 static void read_serial() {
@@ -274,7 +408,8 @@ static uint8_t state_bits() {
   if (latched && halted_by == H_CUTOUT) s |= ST_CUTOUT;
   if (latched && halted_by == H_BUTTON) s |= ST_BUTTON;
   if (!latched && speed_pct > 0) s |= ST_MOVING;
-  if (pos_mm <= 0.0f) s |= ST_AT_START;
+  if (pos_mm <= 0.0f && !homing) s |= ST_AT_START;
+  if (homing) s |= ST_RISING;
   return s;
 }
 
@@ -308,6 +443,7 @@ static uint32_t lcd_last_ms = 0;
 static void lcd_compose() {
   const char *what;
   if (!latched) what = speed_pct ? "MOVING" : "HELD";
+  else if (homing) what = "RAISING";
   else if (halted_by == H_CUTOUT) what = "CUT-OUT";
   else if (halted_by == H_BUTTON) what = "STOP BUTTON";
   else if (halted_by == H_CEILING) what = "FORCE CEILING";
@@ -431,7 +567,21 @@ static void tick() {
   }
   if (button_low_ticks >= 5 && !latched) halt(H_BUTTON);   // still held after a RESUME
 
-  if (!latched && speed_pct > 0) {
+  if (latched && homing) {
+    // HOME raises the needle slowly; the stop button pauses it, and a later HOME continues it.
+    if (button_held()) {
+      homing = false;
+      comment(F("home paused: stop button"));
+    } else {
+      pos_mm -= HOME_MM_S * (TICK_US / 1e6f);
+      if (pos_mm <= 0.0f) {
+        pos_mm = 0.0f;
+        homing = false;
+        comment(F("home: needle raised"));
+      }
+      set_servo();
+    }
+  } else if (!latched && speed_pct > 0) {
     if (ms - last_line_ms > CUTOUT_MS) {
       halt(H_CUTOUT);
     } else if (force_raw > FORCE_CEILING) {
@@ -475,15 +625,21 @@ void setup() {
   pinMode(LED_R, OUTPUT);
   pinMode(LED_G, OUTPUT);
   pinMode(LED_B, OUTPUT);
+  // The saved start, before the servo's first pulse: the arm was left there, so it does not move.
+  // Written before attach() too, so that first pulse is already the start (the library's
+  // default is 1500 us; unattached, it clamps to 544..2400 us, the same range as attach below).
+  load_start();
+  servo_us = start_us;
+  servo.writeMicroseconds(start_us);
   servo.attach(SERVO_PIN, 544, 2400);
-  servo.writeMicroseconds(SERVO_START_US);
+  servo.writeMicroseconds(start_us);
   Serial.begin(BAUD);
 #if USE_LCD
   lcd.begin(16, 2);
   lcd.print("Puncture rig");
 #endif
-  char line[64];
-  snprintf(line, sizeof(line), "puncture rig ready: firmware %d, latched until RESUME", FW_VERSION);
+  char line[80];
+  snprintf_P(line, sizeof(line), PSTR("puncture rig ready: firmware %d, start %d us, latched until RESUME"), FW_VERSION, start_us);
   comment(line);
   next_us = micros();
   last_stats_ms = millis();
