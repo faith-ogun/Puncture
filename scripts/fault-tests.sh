@@ -9,9 +9,10 @@
 #   planner_hung       the planner stays alive but goes silent: the guard holds (SLM sees nothing wrong);
 #                      when the planner wakes, the run stops at the target depth
 #   sensor_free_air    the force sensor unplugged in free air: the resting load is 0 (1 kOhm divider), so the
-#                      guard cannot tell an unplugged sensor from no load and carries on (a known gap, until a
-#                      preload or a limit on travel before contact); plugged back in before contact, the run
-#                      stops at the target depth
+#                      guard cannot tell an unplugged sensor from no load and carries on; plugged back in before
+#                      contact, the run stops at the target depth. Left unplugged, the guard's reach rule (-R,
+#                      45 mm by default) stops it as "no skin within reach" (host-tested in rules_test; a
+#                      fault test for it here is still to write)
 #   sensor_mid_press   the force sensor unplugged while pressing: STOP, signal lost after contact
 #   force_paused       the force samples stop arriving: HOLD, then they resume: the run stops at the target depth
 #   guard_killed       the guard dies mid-approach: rm_needle stops the needle at once; SLM restarts the

@@ -18,7 +18,8 @@
  * that contact point, or earlier if the force reaches its ceiling (-L), climbs
  * faster than tissue does (-O counts per mm over -W mm of travel, from -F mm
  * past contact: an obstruction), or falls below -z counts for more than -Z ms
- * after contact (the needle has come out, or the sensor has failed). Whatever
+ * after contact (the needle has come out, or the sensor has failed); before
+ * contact, it stops if no skin is felt within -R mm of travel (0 turns it off). Whatever
  * the planner asks. Counts are raw readings of the force sensor through the
  * 1 kOhm divider. The give detector (a rise, then a quick fall) is off unless
  * -g turns it on as a stop rule, from -j mm past contact; while off, a give it
@@ -57,7 +58,7 @@
  * Usage: guard [-P prio] [-r period_us] [-S stale_ms] [-A planner_ms] [-G pause_ms]
  *              [-c contact_cap] [-V max_speed] [-T run_ms] [-X top_mm_s]
  *              [-D depth_mm] [-L force_limit] [-O obstruct_slope] [-W obstruct_window_mm]
- *              [-F obstruct_from_mm] [-z lost_counts] [-Z lost_ms]
+ *              [-F obstruct_from_mm] [-z lost_counts] [-Z lost_ms] [-R reach_mm]
  *              [-n smooth] [-d contact_delta] [-g] [-j give_from_mm] [-m min_rise]
  *              [-f drop_frac] [-w window_ms] [-l low_margin] [-t trace_dir|-] [-v]
  *
@@ -288,7 +289,7 @@ static struct {
 
     /* this run */
     rules_t  rules;            /* the stop rules, with the detector inside (rules.det) */
-    int      give_pending, limit_pending, obstruct_pending, lost_pending, target_pending, low_count;
+    int      give_pending, limit_pending, obstruct_pending, lost_pending, target_pending, noskin_pending, low_count;
     int      rig_running_seen; /* the rig has reported itself unlatched in this run */
     int      rig_halt_pending; /* ...and has since reported itself latched */
     int      rig_halt_state;
@@ -465,6 +466,9 @@ static void handle_sample(const puncture_sample_t *s)
     if (ev & RULE_EV_LOST) {
         t.lost_pending = 1;
     }
+    if (ev & RULE_EV_NOSKIN) {
+        t.noskin_pending = 1;
+    }
     if (ev & RULE_EV_TARGET) {
         t.target_pending = 1;
     }
@@ -524,7 +528,7 @@ static int do_command(int cmd, uint64_t now)
         }
         t.speed_sent = 0;
         t.want_speed = 0;
-        t.give_pending = t.limit_pending = t.obstruct_pending = t.lost_pending = t.target_pending = t.low_count = 0;
+        t.give_pending = t.limit_pending = t.obstruct_pending = t.lost_pending = t.target_pending = t.noskin_pending = t.low_count = 0;
         t.rig_running_seen = t.rig_halt_pending = 0;
         t.resume_ns = now;
         t.resumes = 1;
@@ -601,6 +605,8 @@ static void publish(int must)
     st->stops_target = t.stops[GUARD_STOP_TARGET];
     st->stops_rig = t.stops[GUARD_STOP_RIG];
     st->stops_obstruct = t.stops[GUARD_STOP_OBSTRUCT];
+    st->stops_noskin = t.stops[GUARD_STOP_NOSKIN];
+    st->reach_mm = rparams.reach_mm;
     st->press_mm = t.rules.press;
     st->target_mm = rparams.depth_mm;
     st->force_limit = rparams.force_limit;
@@ -704,11 +710,16 @@ static void tick(void)
      *    contact is the travel since contact (rules.h). */
     if (t.state == GUARD_ADVANCE && t.speed_sent > 0) {
         t.travel_mm += (double)t.speed_sent / 100.0 * opt_top_mm_s * (double)t.gap_ns / 1e9;
-        if (rules_travel(&t.rules, (float)t.travel_mm) & RULE_EV_TARGET) {
+        int tev = rules_travel(&t.rules, (float)t.travel_mm);
+        if (tev & RULE_EV_TARGET) {
             t.target_pending = 1;
         }
+        if (tev & RULE_EV_NOSKIN) {
+            t.noskin_pending = 1;
+        }
     }
-    int own = t.lost_pending || t.limit_pending || t.obstruct_pending || t.give_pending || t.target_pending;
+    int own = t.lost_pending || t.limit_pending || t.obstruct_pending || t.give_pending || t.target_pending ||
+              t.noskin_pending;
     if (t.state == GUARD_ADVANCE || t.state == GUARD_HOLD) {
         if (age != UINT64_MAX && age / 1000 > t.max_age_us && !(hold & (GUARD_HOLD_FORCE_STALE | GUARD_HOLD_FORCE_LINK))) {
             t.max_age_us = (uint32_t)(age / 1000);
@@ -766,6 +777,8 @@ static void tick(void)
             char why[80];
             snprintf(why, sizeof(why), "the guard was paused for %.0f ms", (double)t.gap_ns / 1e6);
             stop_run(GUARD_STOP_PAUSED, why);
+        } else if (t.noskin_pending) {
+            stop_run(GUARD_STOP_NOSKIN, "no skin within reach");
         } else if (t.target_pending) {
             stop_run(GUARD_STOP_TARGET, "target depth reached");
         } else if (now - t.run_start_ns > (uint64_t)opt_run_ms * NS_PER_MS) {
@@ -918,7 +931,7 @@ static void usage(void)
             "usage: guard [-P prio] [-r period_us] [-S stale_ms] [-A planner_ms] [-G pause_ms]\n"
             "             [-c contact_cap] [-V max_speed] [-T run_ms] [-X top_mm_s]\n"
             "             [-D depth_mm] [-L force_limit] [-O obstruct_slope] [-W obstruct_window_mm]\n"
-            "             [-F obstruct_from_mm] [-z lost_counts] [-Z lost_ms]\n"
+            "             [-F obstruct_from_mm] [-z lost_counts] [-Z lost_ms] [-R reach_mm]\n"
             "             [-n smooth] [-d contact_delta] [-g] [-j give_from_mm] [-m min_rise]\n"
             "             [-f drop_frac] [-w window_ms] [-l low_margin] [-t trace_dir|-] [-v]\n"
             "  counts are raw readings of the force sensor (1 kOhm divider); depths are mm past contact\n");
@@ -929,7 +942,7 @@ int main(int argc, char *argv[])
     detector_default_params(&dparams);
     rules_default_params(&rparams);
     int c;
-    while ((c = getopt(argc, argv, "P:r:S:A:G:L:c:V:T:X:D:O:W:F:z:Z:n:d:gj:m:f:w:l:t:v")) != -1) {
+    while ((c = getopt(argc, argv, "P:r:S:A:G:L:c:V:T:X:D:O:W:F:z:Z:n:d:gj:R:m:f:w:l:t:v")) != -1) {
         switch (c) {
         case 'P': opt_prio = atoi(optarg); break;
         case 'r': opt_period_us = atoi(optarg); break;
@@ -949,6 +962,7 @@ int main(int argc, char *argv[])
         case 'Z': rparams.lost_ms = atoi(optarg); break;
         case 'g': rparams.give_stop = 1; break;
         case 'j': rparams.give_from_mm = (float)atof(optarg); break;
+        case 'R': rparams.reach_mm = (float)atof(optarg); break;
         case 'n': dparams.smooth_n = atoi(optarg); break;
         case 'd': dparams.contact_delta = (float)atof(optarg); break;
         case 'm': dparams.min_rise = (float)atof(optarg); break;

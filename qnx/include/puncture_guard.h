@@ -63,6 +63,7 @@ enum guard_stop {
     GUARD_STOP_TARGET,     /* target depth reached: the normal end of a run */
     GUARD_STOP_RIG,        /* the rig halted the needle itself (cut-out or stop button) */
     GUARD_STOP_OBSTRUCT,   /* obstruction: the force climbed faster than tissue does */
+    GUARD_STOP_NOSKIN,     /* no skin within reach: no contact by guard -R mm of travel */
     GUARD_STOP_KINDS
 };
 
@@ -108,6 +109,8 @@ typedef struct {
     uint32_t max_sample_age_us;  /* diagnostics only: oldest newest-sample seen while running */
     uint32_t max_tick_work_us;   /* diagnostics only: longest time one tick's work took */
     char     last_event[96];
+    uint32_t stops_noskin;   /* no skin within reach */
+    float    reach_mm;       /* no contact by this much travel stops the run (guard -R; 0 = off) */
 } guard_status_t;
 
 #endif /* PUNCTURE_GUARD_H */

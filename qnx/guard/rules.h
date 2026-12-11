@@ -19,6 +19,10 @@
  *   signal lost    the reading stays below lost_counts over the resting load for more than
  *                  lost_ms: the needle has come out, or the sensor has failed
  *
+ * and, before contact, no skin within reach: no contact by reach_mm of travel since ARM. At
+ * rest the sensor reads 0, so an unplugged sensor looks like free air; this rule stops a needle
+ * that would otherwise keep going because it never feels the skin.
+ *
  * and, only when give_stop is set, the give: the detector's rise then quick fall (detector.h),
  * looked for only from give_from_mm past contact.
  *
@@ -51,6 +55,7 @@ typedef struct {
     int   lost_ms;             /* ms below that level that mean the signal is lost */
     int   give_stop;           /* 1: the give is a stop rule too (off by default) */
     float give_from_mm;        /* the give is looked for only this far past contact */
+    float reach_mm;            /* no contact by this much travel since ARM: stop (0 = off) */
 } rules_params_t;
 
 /* Events returned by rules_feed, as bits. Each stop event is returned once per run. */
@@ -61,7 +66,8 @@ typedef struct {
 #define RULE_EV_LIMIT    0x10  /* force ceiling */
 #define RULE_EV_OBSTRUCT 0x20  /* obstruction */
 #define RULE_EV_LOST     0x40  /* signal lost after contact */
-#define RULE_EV_STOPS    (RULE_EV_TARGET | RULE_EV_LIMIT | RULE_EV_OBSTRUCT | RULE_EV_LOST)
+#define RULE_EV_NOSKIN   0x80  /* no skin within reach: no contact by reach_mm of travel */
+#define RULE_EV_STOPS    (RULE_EV_TARGET | RULE_EV_LIMIT | RULE_EV_OBSTRUCT | RULE_EV_LOST | RULE_EV_NOSKIN)
 
 #define RULES_HIST 256         /* points of (depth, running peak), at least 0.01 mm apart */
 

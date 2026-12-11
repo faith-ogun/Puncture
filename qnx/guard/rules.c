@@ -25,6 +25,8 @@ void rules_default_params(rules_params_t *p)
     p->lost_ms = 20;
     p->give_stop = 0;
     p->give_from_mm = 2.0f;
+    /* Contact came at 31.6 to 36.0 mm of travel on the rig (11 Dec 2026, 9 pushes). */
+    p->reach_mm = 45.0f;
 }
 
 void rules_reset(rules_t *r, const rules_params_t *p, const detector_params_t *dp, float baseline)
@@ -89,6 +91,10 @@ static float hist_env_at(const rules_t *r, float q)
 static int depth_check(rules_t *r, float travel_mm)
 {
     if (!r->det.touching) {
+        if (r->p.reach_mm > 0.0f && travel_mm > r->p.reach_mm && !(r->fired & RULE_EV_NOSKIN)) {
+            r->fired |= RULE_EV_NOSKIN;
+            return RULE_EV_NOSKIN;
+        }
         return 0;
     }
     float press = travel_mm - r->contact_travel;

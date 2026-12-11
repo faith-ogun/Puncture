@@ -43,7 +43,7 @@ static const char *stop_name(uint32_t s)
 {
     static const char *names[] = { "none", "the layer gave", "force ceiling", "signal lost after contact",
                                    "operator", "run too long", "guard paused", "target depth reached",
-                                   "rig halted it", "obstruction" };
+                                   "rig halted it", "obstruction", "no skin within reach" };
     return s < GUARD_STOP_KINDS ? names[s] : "?";
 }
 
@@ -87,9 +87,9 @@ static void print_status(const guard_status_t *st)
         printf(" (fell from %.0f to %.0f, %u ms after contact)", st->give_from, st->give_to, st->give_after_contact_ms);
     }
     printf("\nstops: target depth reached %u, obstruction %u, force ceiling %u, signal lost %u, the layer gave %u, "
-           "operator %u, too long %u, guard paused %u, rig halted it %u; holds %u\n", st->stops_target,
+           "operator %u, too long %u, guard paused %u, rig halted it %u, no skin within reach %u; holds %u\n", st->stops_target,
            st->stops_obstruct, st->stops_limit, st->stops_lost, st->stops_give, st->stops_operator, st->stops_timeout,
-           st->stops_paused, st->stops_rig, st->holds);
+           st->stops_paused, st->stops_rig, st->stops_noskin, st->holds);
     printf("ticks %" PRIu64 ", late %" PRIu64 "; samples %" PRIu64 ", missed %" PRIu64 "; proposals %" PRIu64 "\n",
            st->ticks, st->late_ticks, st->samples, st->missed_samples, st->proposals);
     printf("diagnostics (this emulated machine, not for publishing): longest tick gap %u us, longest tick work %u us, "
@@ -240,10 +240,10 @@ static int cmd_runs(int argc, char *argv[])
     }
     guard_send(coid, GUARD_CMD_HOME, 0, &st);
     printf("--- %d runs: target depth reached %d, obstruction %d, force ceiling %d, signal lost %d, the layer gave %d, "
-           "operator %d, too long %d, guard paused %d, rig halted it %d, failed to start %d\n", n,
+           "operator %d, too long %d, guard paused %d, rig halted it %d, no skin within reach %d, failed to start %d\n", n,
            count[GUARD_STOP_TARGET], count[GUARD_STOP_OBSTRUCT], count[GUARD_STOP_LIMIT], count[GUARD_STOP_LOST],
            count[GUARD_STOP_GIVE], count[GUARD_STOP_OPERATOR], count[GUARD_STOP_TIMEOUT], count[GUARD_STOP_PAUSED],
-           count[GUARD_STOP_RIG], failed);
+           count[GUARD_STOP_RIG], count[GUARD_STOP_NOSKIN], failed);
     printf("guard totals: ticks %" PRIu64 ", late %" PRIu64 "; samples %" PRIu64 ", missed %" PRIu64 "\n",
            st.ticks, st.late_ticks, st.samples, st.missed_samples);
     return failed ? 1 : 0;

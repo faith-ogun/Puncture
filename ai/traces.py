@@ -28,7 +28,8 @@ ADVANCE, HOLD, STOPPED = 1, 2, 3
 MARK_CONTACT, MARK_GIVE, MARK_TARGET = 1, 2, 64
 STOP_GIVE, STOP_LIMIT, STOP_LOST, STOP_TARGET, STOP_OBSTRUCT = 1, 2, 3, 7, 9
 STOP_NAMES = {0: "none", 1: "the layer gave", 2: "force ceiling", 3: "signal lost after contact", 4: "operator",
-              5: "run too long", 6: "guard paused", 7: "target depth reached", 8: "rig halted it", 9: "obstruction"}
+              5: "run too long", 6: "guard paused", 7: "target depth reached", 8: "rig halted it", 9: "obstruction",
+              10: "no skin within reach"}
 STEP_MS = 10          # the planner looks once every 10 ms
 SMOOTH_N = 8          # the planner's and the guard's smoothing, samples
 CONTACT_DELTA = 40.0  # the guard's contact: counts over the resting load

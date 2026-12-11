@@ -188,6 +188,7 @@ static const char *stop_name(int bits)
     if (bits & RULE_EV_OBSTRUCT) return "obstruction";
     if (bits & RULE_EV_GIVE) return "give";
     if (bits & RULE_EV_TARGET) return "target depth";
+    if (bits & RULE_EV_NOSKIN) return "no skin within reach";
     return "nothing";
 }
 
@@ -346,9 +347,9 @@ int main(int argc, char *argv[])
     rules_params_t rp;
     rules_default_params(&rp);
     printf("rules: target %.1f mm past contact; ceiling %d; obstruction over %.0f counts/mm across %.2f mm from %.1f mm; "
-           "signal lost under %.0f counts for over %d ms; give %s (from %.1f mm)\n", rp.depth_mm, rp.force_limit,
+           "signal lost under %.0f counts for over %d ms; give %s (from %.1f mm); no skin within %.0f mm\n", rp.depth_mm, rp.force_limit,
            rp.obstruct_slope, rp.obstruct_window_mm, rp.obstruct_from_mm, rp.lost_counts, rp.lost_ms,
-           rp.give_stop ? "on" : "off", rp.give_from_mm);
+           rp.give_stop ? "on" : "off", rp.give_from_mm, rp.reach_mm);
 
     /* 1. A typical press: the run ends at the target depth, and the depth is measured from contact. */
     {
@@ -480,6 +481,34 @@ int main(int argc, char *argv[])
         int ev = rules_feed(&r, 0, 700, 2, 0.0f);
         CHECK(ev & RULE_EV_LIMIT, "ceiling before contact");
         printf("a reading of 700 before contact: %s\n", stop_name(ev));
+    }
+
+    /* 6b. No skin within reach: the sensor reads 0 in free air, unplugged or not, so a needle that
+     *     never feels the skin stops once it has travelled reach_mm since ARM; 0 turns it off. */
+    {
+        detector_params_t dp;
+        detector_default_params(&dp);
+        for (int off = 0; off < 2; off++) {
+            rules_params_t q = rp;
+            if (off) q.reach_mm = 0.0f;
+            rules_t r;
+            rules_reset(&r, &q, &dp, 0.0f);
+            int fired = 0, n_fired = 0;
+            float at = 0.0f;
+            for (int ms = 0; ms <= 12500; ms++) {          /* 4 mm/s for 12.5 s: 50 mm */
+                float travel = ms * 0.004f;
+                int ev = rules_feed(&r, (uint32_t)ms, 0, 0, travel) | rules_travel(&r, travel);
+                if (ev & RULE_EV_NOSKIN) { n_fired++; if (!fired) { fired = 1; at = travel; } }
+            }
+            if (off) {
+                printf("free air to 50 mm with the reach rule off: %s\n", fired ? "no skin within reach" : "nothing");
+                CHECK(!fired, "reach off: fired at %.2f mm", at);
+            } else {
+                printf("free air to 50 mm (sensor reading 0): no skin within reach at %.2f mm of travel\n", at);
+                CHECK(fired && n_fired == 1 && at > rp.reach_mm && at < rp.reach_mm + 0.01f,
+                      "reach: fired %d time(s), at %.2f mm", n_fired, at);
+            }
+        }
     }
 
     /* 7. The rig's own recordings. */
