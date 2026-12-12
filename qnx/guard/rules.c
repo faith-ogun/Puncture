@@ -25,8 +25,10 @@ void rules_default_params(rules_params_t *p)
     p->lost_ms = 20;
     p->give_stop = 0;
     p->give_from_mm = 2.0f;
-    /* Contact came at 31.6 to 36.0 mm of travel on the rig (11 Dec 2026, 9 pushes). */
-    p->reach_mm = 45.0f;
+    /* Contact came at 47.4 mm of travel on the rig with the arm length measured (12 Dec 2026,
+     * ARM_MM 73, needle moved in towards the centre of the skin); 31.6 to 36.0 mm before that,
+     * with the needle further out and millimetres estimated (11 Dec). Ten millimetres of margin. */
+    p->reach_mm = 57.0f;
 }
 
 void rules_reset(rules_t *r, const rules_params_t *p, const detector_params_t *dp, float baseline)

@@ -495,16 +495,16 @@ int main(int argc, char *argv[])
             rules_reset(&r, &q, &dp, 0.0f);
             int fired = 0, n_fired = 0;
             float at = 0.0f;
-            for (int ms = 0; ms <= 12500; ms++) {          /* 4 mm/s for 12.5 s: 50 mm */
+            for (int ms = 0; ms <= 17500; ms++) {          /* 4 mm/s for 17.5 s: 70 mm */
                 float travel = ms * 0.004f;
                 int ev = rules_feed(&r, (uint32_t)ms, 0, 0, travel) | rules_travel(&r, travel);
                 if (ev & RULE_EV_NOSKIN) { n_fired++; if (!fired) { fired = 1; at = travel; } }
             }
             if (off) {
-                printf("free air to 50 mm with the reach rule off: %s\n", fired ? "no skin within reach" : "nothing");
+                printf("free air to 70 mm with the reach rule off: %s\n", fired ? "no skin within reach" : "nothing");
                 CHECK(!fired, "reach off: fired at %.2f mm", at);
             } else {
-                printf("free air to 50 mm (sensor reading 0): no skin within reach at %.2f mm of travel\n", at);
+                printf("free air to 70 mm (sensor reading 0): no skin within reach at %.2f mm of travel\n", at);
                 CHECK(fired && n_fired == 1 && at > rp.reach_mm && at < rp.reach_mm + 0.01f,
                       "reach: fired %d time(s), at %.2f mm", n_fired, at);
             }
