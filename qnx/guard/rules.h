@@ -17,7 +17,8 @@
  *                  obstruct_slope counts per mm over the last obstruct_window_mm of travel, with
  *                  that window starting at least obstruct_from_mm past contact
  *   signal lost    the reading stays below lost_counts over the resting load for more than
- *                  lost_ms: the needle has come out, or the sensor has failed
+ *                  lost_ms, from lost_from_mm past contact: the needle has come out, or the
+ *                  sensor has failed
  *
  * and, before contact, no skin within reach: no contact by reach_mm of travel since ARM. At
  * rest the sensor reads 0, so an unplugged sensor looks like free air; this rule stops a needle
@@ -53,6 +54,7 @@ typedef struct {
     float obstruct_from_mm;    /* ...in a window that starts at least this far past contact */
     float lost_counts;         /* counts over the resting load */
     int   lost_ms;             /* ms below that level that mean the signal is lost */
+    float lost_from_mm;        /* ...judged only from this far past contact */
     int   give_stop;           /* 1: the give is a stop rule too (off by default) */
     float give_from_mm;        /* the give is looked for only this far past contact */
     float reach_mm;            /* no contact by this much travel since ARM: stop (0 = off) */

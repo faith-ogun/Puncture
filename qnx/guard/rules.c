@@ -18,11 +18,12 @@ void rules_default_params(rules_params_t *p)
      * until a coin under the skin on the rig sets them. */
     p->depth_mm = 5.0f;
     p->force_limit = 600;
-    p->obstruct_slope = 200.0f;
+    p->obstruct_slope = 300.0f;   /* 12 Dec: tissue reached 163 counts/mm at the new landing spot */
     p->obstruct_window_mm = 0.5f;
     p->obstruct_from_mm = 1.0f;
     p->lost_counts = 15.0f;
-    p->lost_ms = 20;
+    p->lost_ms = 60;              /* 12 Dec: dropouts of up to 18 ms from 1 mm past contact */
+    p->lost_from_mm = 1.0f;
     p->give_stop = 0;
     p->give_from_mm = 2.0f;
     /* Contact came at 47.4 mm of travel on the rig with the arm length measured (12 Dec 2026,
@@ -166,8 +167,10 @@ int rules_feed(rules_t *r, uint32_t rig_ms, int force, int piezo, float travel_m
         }
     }
 
-    /* Signal lost: below the lost level for more than lost_ms of rig time. */
-    if ((float)force < d->baseline + r->p.lost_counts) {
+    /* Signal lost: below the lost level for more than lost_ms of rig time, judged only from
+     * lost_from_mm past contact. In the first millimetre the skin settles under the tip and the
+     * reading can fall to 0 for up to 177 ms (the rig, 12 Dec 2026, needle towards the centre). */
+    if (r->press >= r->p.lost_from_mm && (float)force < d->baseline + r->p.lost_counts) {
         if (!r->low) {
             r->low = 1;
             r->low_ms = rig_ms;

@@ -49,7 +49,7 @@ $(OUT)/secpol_probe: tests/secpol_probe.c | $(OUT)
 # ai/train_planner.py loads so that training computes the network's inputs
 # with the same code as the planner on QNX.
 HOSTCC ?= cc
-RIG_PUSHES ?= ../runs/2026-12-11_190103_push.csv ../runs/2026-12-11_190321_push.csv
+RIG_PUSHES ?= ../runs/2026-12-11_190103_push.csv ../runs/2026-12-11_190321_push.csv ../runs/2026-12-12_123938_push.csv
 host-test: host-lib
 	mkdir -p $(OUT)/host
 	$(HOSTCC) -std=gnu11 -O2 -Wall -Wextra -Iguard -o $(OUT)/host/detector_test tests/detector_test.c guard/detector.c -lm

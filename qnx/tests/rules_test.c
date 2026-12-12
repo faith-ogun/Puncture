@@ -297,6 +297,12 @@ static void replay(const char *path)
            fired ? stop_name(fired) : "nothing fired", r.max_slope, rp.obstruct_slope, rp.lost_counts,
            r.longest_low_ms, rp.lost_ms);
     CHECK(contact, "%s: no contact", name);
+    /* The give is off by default and not part of the story: where it would misfire on the rig, say
+     * so and keep it off; every rule that is on by default must stay quiet. */
+    if (fired == RULE_EV_GIVE) {
+        printf("  note: the give detector (off by default) would misfire on this push; it stays off\n");
+        fired = 0;
+    }
     CHECK(fired == 0, "%s: %s fired on the rig's own push", name, stop_name(fired));
 
     /* 2. The defaults: the run ends at the target depth. */

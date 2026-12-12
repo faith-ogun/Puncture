@@ -58,7 +58,7 @@
  * Usage: guard [-P prio] [-r period_us] [-S stale_ms] [-A planner_ms] [-G pause_ms]
  *              [-c contact_cap] [-V max_speed] [-T run_ms] [-X top_mm_s]
  *              [-D depth_mm] [-L force_limit] [-O obstruct_slope] [-W obstruct_window_mm]
- *              [-F obstruct_from_mm] [-z lost_counts] [-Z lost_ms] [-R reach_mm]
+ *              [-F obstruct_from_mm] [-z lost_counts] [-Z lost_ms] [-Y lost_from_mm] [-R reach_mm]
  *              [-n smooth] [-d contact_delta] [-g] [-j give_from_mm] [-m min_rise]
  *              [-f drop_frac] [-w window_ms] [-l low_margin] [-t trace_dir|-] [-v]
  *
@@ -931,7 +931,7 @@ static void usage(void)
             "usage: guard [-P prio] [-r period_us] [-S stale_ms] [-A planner_ms] [-G pause_ms]\n"
             "             [-c contact_cap] [-V max_speed] [-T run_ms] [-X top_mm_s]\n"
             "             [-D depth_mm] [-L force_limit] [-O obstruct_slope] [-W obstruct_window_mm]\n"
-            "             [-F obstruct_from_mm] [-z lost_counts] [-Z lost_ms] [-R reach_mm]\n"
+            "             [-F obstruct_from_mm] [-z lost_counts] [-Z lost_ms] [-Y lost_from_mm] [-R reach_mm]\n"
             "             [-n smooth] [-d contact_delta] [-g] [-j give_from_mm] [-m min_rise]\n"
             "             [-f drop_frac] [-w window_ms] [-l low_margin] [-t trace_dir|-] [-v]\n"
             "  counts are raw readings of the force sensor (1 kOhm divider); depths are mm past contact\n");
@@ -942,7 +942,7 @@ int main(int argc, char *argv[])
     detector_default_params(&dparams);
     rules_default_params(&rparams);
     int c;
-    while ((c = getopt(argc, argv, "P:r:S:A:G:L:c:V:T:X:D:O:W:F:z:Z:n:d:gj:R:m:f:w:l:t:v")) != -1) {
+    while ((c = getopt(argc, argv, "P:r:S:A:G:L:c:V:T:X:D:O:W:F:z:Z:Y:n:d:gj:R:m:f:w:l:t:v")) != -1) {
         switch (c) {
         case 'P': opt_prio = atoi(optarg); break;
         case 'r': opt_period_us = atoi(optarg); break;
@@ -960,6 +960,7 @@ int main(int argc, char *argv[])
         case 'F': rparams.obstruct_from_mm = (float)atof(optarg); break;
         case 'z': rparams.lost_counts = (float)atof(optarg); break;
         case 'Z': rparams.lost_ms = atoi(optarg); break;
+        case 'Y': rparams.lost_from_mm = (float)atof(optarg); break;
         case 'g': rparams.give_stop = 1; break;
         case 'j': rparams.give_from_mm = (float)atof(optarg); break;
         case 'R': rparams.reach_mm = (float)atof(optarg); break;
