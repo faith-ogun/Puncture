@@ -298,6 +298,9 @@ static struct {
     double   travel_mm;        /* estimated travel since ARM */
     int      trace_after;      /* samples still to trace after a stop */
     int      said_rising;      /* ARM refused while the needle rises: said once */
+    int      home_wanted;      /* HOME asked for and the rig not yet back at its start */
+    uint64_t home_sent_ns;     /* when HOME was last written */
+    int      home_resends;     /* HOMEs written again because the rig did not start rising */
 
     /* last run */
     float    give_from, give_to;
@@ -537,6 +540,7 @@ static int do_command(int cmd, uint64_t now)
         t.run++;
         t.run_start_ns = now;
         t.state = GUARD_ADVANCE;
+        t.home_wanted = 0;
         event("run %u armed: resting load %.0f; target %.2f mm past contact, ceiling %d", t.run, t.baseline,
               (double)rparams.depth_mm, rparams.force_limit);
         return EOK;
@@ -553,6 +557,9 @@ static int do_command(int cmd, uint64_t now)
         }
         t.state = GUARD_IDLE;
         t.said_rising = 0;
+        t.home_wanted = 1;  /* the tick restates HOME until the rig reports its start (a line can arrive garbled) */
+        t.home_sent_ns = now;
+        t.home_resends = 0;
         baseline_reset();   /* measure the resting load afresh with the needle up */
         event("HOME: the needle rises to its start; idle");
         return EOK;
@@ -716,6 +723,21 @@ static void tick(void)
         }
         if (tev & RULE_EV_NOSKIN) {
             t.noskin_pending = 1;
+        }
+    }
+    /* A HOME asked for while idle: about 1 command line in 7 arrives garbled on the Uno R3's USB
+     * link, and the last HOME of a batch has no ARM after it to notice. Until the rig reports its
+     * start, write HOME again whenever it is neither rising nor at its start for 500 ms. */
+    if (t.home_wanted && t.state == GUARD_IDLE && t.have_latest && t.latest.rig_state >= 0) {
+        if (t.latest.rig_state & RIG_ST_AT_START) {
+            t.home_wanted = 0;
+        } else if (!(t.latest.rig_state & RIG_ST_RISING) && now - t.home_sent_ns > 500 * NS_PER_MS &&
+                   t.home_resends < 20) {
+            if (needle_write("HOME\n") == EOK) {
+                t.home_resends++;
+                t.home_sent_ns = now;
+                event("HOME written again (%d): the rig was not rising or at its start", t.home_resends);
+            }
         }
     }
     int own = t.lost_pending || t.limit_pending || t.obstruct_pending || t.give_pending || t.target_pending ||
