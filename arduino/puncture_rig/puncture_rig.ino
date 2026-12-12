@@ -59,7 +59,7 @@
  * With nothing wired but USB, the rig still runs: the force reads whatever the open pin picks up,
  * the stop button reads "not pressed" and the servo pin drives nothing.
  *
- * To set on the built rig (Sat 12): SERVO_DIR (which way lowers it) and ARM_MM (horizontal
+ * Set on the built rig: SERVO_DIR -1 (10 Dec), ARM_MM 73 (12 Dec), the start saved in EEPROM. ARM_MM (horizontal
  * distance from the servo shaft to the needle tip). The start is set on the rig with
  * bridge/rig_setup.py (find, nudge) and saved on the Uno; SERVO_START_US is used only until then.
  *
@@ -83,7 +83,7 @@
 #define SERVO_MIN_US     700
 #define SERVO_MAX_US     2400
 #define US_PER_DEG       10.3f      // the Servo library maps 544..2400 us onto 0..180 degrees
-#define ARM_MM           50.0f      // shaft to needle tip, horizontally; set on the rig
+#define ARM_MM           73.0f      // shaft centre to the needle hub, measured on the rig (12 Dec 2026)
 #define TOP_MM_S         5.0f       // SPEED 100 = 5 mm/s, as the guard and the fake rig assume
 #define TRAVEL_LIMIT_MM  80.0f      // the rig's own backstop on travel from the start
 #define HOME_MM_S        8.0f       // HOME raises the needle this fast (20 mm takes 2.5 s, inside the guard's ARM wait)
