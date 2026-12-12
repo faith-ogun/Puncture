@@ -4,7 +4,6 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Puncture rig simulator (browser preview)</title>
-<meta name="claude:search" content="A browser preview of a needle insertion test rig: a servo pushes a needle into silicone practice skin, the guard finds the skin by touch and stops the needle at a set depth past that contact point, or earlier on a force ceiling, an obstruction (a hard layer under the skin) or a lost signal. You watch runs, press a stop button, change the skin, put a hard layer in and switch faults on, with a live force chart, LED, LCD, a table of runs and a log. Looks like a lab bench console; also called a rig simulator or demo.">
 <link rel="icon" type="image/png" href="puncture-mark.png">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -819,7 +818,7 @@ class Rig {
 // The stop rules of qnx/guard/rules.c, as sim/qnx_standin.py copies them (the give, off there by default, is left out). Counts are raw
 // readings through the 1 kOhm divider. Contact: the force, smoothed over 8 samples, clears the resting load by 40. From contact on, whichever
 // comes first: the target depth (5 mm past contact); the force ceiling (600, before contact too); an obstruction (the running peak of the
-// force rising more than 200 counts per mm over 0.5 mm of travel, from 1 mm past contact); the signal lost (under 15 counts for over 20 ms).
+// force rising more than 300 counts per mm over 0.5 mm of travel, from 1 mm past contact); the signal lost (under 15 counts for over 100 ms, from 2 mm past contact).
 class Rules {
   constructor(baseline) {
     this.baseline = baseline; this.ring = []; this.smoothed = baseline; this.touching = false; this.contactTravel = 0; this.press = 0;
@@ -854,11 +853,11 @@ class Rules {
     else { this.hist.push([this.press, this.env]); if (this.hist.length > 256) this.hist.shift(); }
     if (this.press >= 1.0 + 0.5) {
       this.slope = (this.env - this.envAt(this.press - 0.5)) / 0.5;
-      if (this.slope > 200 && this.once("obstruction")) out.push("obstruction");
+      if (this.slope > 300 && this.once("obstruction")) out.push("obstruction");
     }
-    if (f < this.baseline + 15) {
+    if (this.press >= 2.0 && f < this.baseline + 15) {
       if (this.lowSince === null) this.lowSince = ms;
-      if (ms - this.lowSince > 20 && this.once("lost")) out.push("lost");
+      if (ms - this.lowSince > 100 && this.once("lost")) out.push("lost");
     } else this.lowSince = null;
     return out;
   }
@@ -1116,9 +1115,9 @@ function renderWhy(st) {
     if (h.kind === "guard") {
       if (!h.moving) text = "The stand-in guard sent STOP while the needle was still.";
       else if (h.reason === "target") text = `The guard stopped the needle ${fmt(lim.target_mm, 0)} mm past the point where it touched the skin: the normal end of a run. ${where}`;
-      else if (h.reason === "obstruction") text = `The force climbed faster than skin does: its peak rose more than 200 counts per mm over the last 0.5 mm. ${h.into_layer != null ? `The tip is ${fmt(h.into_layer, 2)} mm into the hard layer.` : where}`;
+      else if (h.reason === "obstruction") text = `The force climbed faster than skin does: its peak rose more than 300 counts per mm over the last 0.5 mm. ${h.into_layer != null ? `The tip is ${fmt(h.into_layer, 2)} mm into the hard layer.` : where}`;
       else if (h.reason === "ceiling") text = `A reading reached the guard's force ceiling of ${lim.guard_ceiling} counts before the target. ${where}`;
-      else if (h.reason === "lost") text = `After contact the reading stayed under 15 counts for more than 20 ms: the needle has come out, or the sensor has failed. ${where}`;
+      else if (h.reason === "lost") text = `After contact the reading stayed under 15 counts for more than 100 ms: the needle has come out, or the sensor has failed. ${where}`;
       else if (h.reason === "timeout") text = "The run went on for 20 s without another stop.";
       else if (h.reason === "nostart") text = "The rig stayed latched after five RESUMEs, or its stop button held it.";
       else text = `The stand-in guard sent STOP. ${where}`;

@@ -1,0 +1,52 @@
+trace of scenario guard_killed: 599112 events
+
+Puncture's programs (how many times the kernel put their threads on a CPU;
+programs running before the trace began are marked *):
+  rm_force     pid 106061846*                      10003
+  rm_needle    pid 106065944*                      11714
+  guard        pid 108855319*, 110231575           13414
+  planner      pid 108855321*, 110235674            3232
+  guardctl     pid 110149659                         100
+
+messages involving them (sender -> receiver):
+  rm_needle    -> devb-virtio      8966
+  guard        -> rm_force         5386
+  rm_force     -> io-sock          3239
+  guard        -> rm_needle         996
+  planner      -> rm_force          979
+  planner      -> guard             975
+  rm_needle    -> io-sock           498
+  guard        -> devb-virtio       142
+  planner      -> procnto-smp-instr       95
+  guard        -> procnto-smp-instr       87
+  guardctl     -> procnto-smp-instr       61
+  planner      -> devb-virtio        39
+  guardctl     -> pipe               21
+  guardctl     -> devb-virtio         2
+  guardctl     -> guard               1
+
+timeline, in order (counts in brackets happened since the previous line):
+      [guard ticks 722; planner messages to the guard 132]
+  started guardctl (pid 110149659), by sh
+      [guard ticks 3; planner messages to the guard 1]
+  guard: run 9 armed: resting load 0; target 5.00 mm past contact, ceiling 600
+      [guard ticks 9; planner messages to the guard 1]
+  ended guardctl (pid 110149659)
+      [guard ticks 778; planner messages to the guard 136]
+  started slay (pid 110194715), by sh
+      [guard ticks 5]
+  ended slay (pid 110194715)
+  rm_needle: writer closed; pin stopped and latched
+  rm_needle: writer silent or link down; heartbeats stopped
+  ended guard (pid 108855319)
+  ended planner (pid 108855321)
+  started guard (pid 110231575), by slm
+  guard: started at force sample 4513714
+  guard: system clock tick 1000000 ns; guard period 1000000 ns (1 ticks)
+  guard: guard up: tick every 1000 us at priority 63; stale 25 ms, planner 50 ms, contact cap 40%
+  guard: stop rules: contact at +40 counts (smoothed over 8); target 5.00 mm past contact; ceiling 600
+  guard: stop rules: obstruction over 300 counts/mm across 0.50 mm, from 1.00 mm past contact; signal lost under +15 for over 100 ms
+  guard: give detector: off (gives are logged, not stopped on); rise 80, fall 35% in 40 ms, from 2.00 mm past contact
+      [guard ticks 61]
+  started planner (pid 110235674), by slm
+      [guard ticks 3806; planner messages to the guard 705] to the end of the trace

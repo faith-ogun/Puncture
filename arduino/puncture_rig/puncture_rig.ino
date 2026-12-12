@@ -50,7 +50,8 @@
  * Wiring (Uno):
  *   D9          servo signal. The servo is powered from the 4 x AA pack (6 V), not the Uno;
  *               join the pack's minus to the Uno's GND.
- *   A0          force sensor: FSR from 5V to A0, 10 kOhm from A0 to GND (more force, higher reading)
+ *   A0          force sensor: FSR from 5V to A0, 1 kOhm from A0 to GND (more force, higher reading;
+ *               1 kOhm since 11 Dec 2026, keeping needle forces in the middle of the range)
  *   A1          piezo from A1 to GND, with 1 MOhm across it
  *   D10         stop button to GND (the internal pull-up holds it high)
  *   D6, D7, D8  RGB LED red, green, blue, each through 220 Ohm; the long leg (cathode) to GND
@@ -59,8 +60,8 @@
  * With nothing wired but USB, the rig still runs: the force reads whatever the open pin picks up,
  * the stop button reads "not pressed" and the servo pin drives nothing.
  *
- * Set on the built rig: SERVO_DIR -1 (10 Dec), ARM_MM 73 (12 Dec), the start saved in EEPROM. ARM_MM (horizontal
- * distance from the servo shaft to the needle tip). The start is set on the rig with
+ * Set on the built rig: SERVO_DIR -1 (10 Dec), ARM_MM 73 (12 Dec), the start saved in EEPROM. ARM_MM (the distance
+ * from the servo shaft's centre to the needle hub). The start is set on the rig with
  * bridge/rig_setup.py (find, nudge) and saved on the Uno; SERVO_START_US is used only until then.
  *
  * Demonstration model, not for clinical use.

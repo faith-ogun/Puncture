@@ -17,9 +17,9 @@ needle ports, as rm_force and rm_needle do from inside QEMU, and for each run:
   target depth (a fixed rule in place of the AI planner);
   holds still while the force data is stale (25 ms) or below the resting load (unplugged);
   STOPs on a copy of qnx/guard/rules.c's rules: the target depth (5 mm past contact), the
-  force ceiling (600), an obstruction (the running peak of the force rising more than 200
+  force ceiling (600), an obstruction (the running peak of the force rising more than 300
   counts per mm over 0.5 mm of travel, from 1 mm past contact), the signal lost after contact
-  (under 15 counts for more than 20 ms); or 20 s without a stop, or the rig halting the needle
+  (under 15 counts for more than 100 ms, from 2 mm past contact); or 20 s without a stop, or the rig halting the needle
   itself.
 
 Standard library only.
@@ -43,8 +43,8 @@ class Rules:
     """The stop rules of qnx/guard/rules.c (without the give, which is off there by default),
     on the rig's own clock. Counts are raw readings through the 1 kOhm divider."""
 
-    def __init__(self, baseline, depth_mm=5.0, force_limit=600, obstruct_slope=200.0, window_mm=0.5,
-                 obstruct_from_mm=1.0, lost_counts=15.0, lost_ms=20, smooth_n=8, contact_delta=40.0):
+    def __init__(self, baseline, depth_mm=5.0, force_limit=600, obstruct_slope=300.0, window_mm=0.5,
+                 obstruct_from_mm=1.0, lost_counts=15.0, lost_ms=100, smooth_n=8, contact_delta=40.0):
         self.baseline = baseline
         self.depth_mm, self.force_limit = depth_mm, force_limit
         self.obstruct_slope, self.window_mm, self.obstruct_from_mm = obstruct_slope, window_mm, obstruct_from_mm
@@ -105,7 +105,7 @@ class Rules:
             self.slope = (self.env - self.env_at(self.press - w)) / w
             if self.slope > self.obstruct_slope and self.once("obstruction"):
                 out.append("obstruction")
-        if force < self.baseline + self.lost_counts:
+        if self.press >= 2.0 and force < self.baseline + self.lost_counts:   # judged from 2 mm past contact
             if self.low_since is None:
                 self.low_since = rig_ms
             if ((rig_ms - self.low_since) & 0xFFFFFFFF) > self.lost_ms and self.once("lost"):

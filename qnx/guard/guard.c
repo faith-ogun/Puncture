@@ -63,9 +63,10 @@
  *              [-f drop_frac] [-w window_ms] [-l low_margin] [-t trace_dir|-] [-v]
  *
  * Defaults (rules.c and detector.c say where they come from): -D 5.0 mm past
- * contact, -L 600 counts, -O 200 counts/mm over -W 0.5 mm from -F 1.0 mm past
- * contact, -z 15 counts for over -Z 20 ms, -d 40 counts; the give off, from
- * -j 2.0 mm when on.
+ * contact, -L 600 counts, -O 300 counts/mm over -W 0.5 mm from -F 1.0 mm past
+ * contact, -z 15 counts for over -Z 100 ms from -Y 2.0 mm past contact, -R 57 mm
+ * of travel to find the skin, -d 40 counts; the give off, from -j 2.0 mm when on.
+ * The rig values were set on the real rig on 12 Dec 2026.
  */
 #include <errno.h>
 #include <fcntl.h>
