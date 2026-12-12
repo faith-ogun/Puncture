@@ -16,11 +16,13 @@ needle ports, as rm_force and rm_needle do from inside QEMU, and for each run:
   asks 80% in free air, 40% once touching, slowing to 10% over the last 1.2 mm before the
   target depth (a fixed rule in place of the AI planner);
   holds still while the force data is stale (25 ms) or below the resting load (unplugged);
-  STOPs on a copy of qnx/guard/rules.c's rules: the target depth (5 mm past contact), the
-  force ceiling (600), an obstruction (the running peak of the force rising more than 300
-  counts per mm over 0.5 mm of travel, from 1 mm past contact), the signal lost after contact
-  (under 15 counts for more than 100 ms, from 2 mm past contact); or 20 s without a stop, or the rig halting the needle
-  itself.
+  STOPs on a copy of qnx/guard/rules.c's rules with the guard's defaults: contact when the
+  force, smoothed over 8 samples, clears the resting load by 40; then the target depth (5 mm
+  past contact), the force ceiling (600), an obstruction (the running peak of the force rising
+  more than 300 counts per mm over 0.5 mm of travel, from 1 mm past contact), the signal lost
+  after contact (under 15 counts for more than 100 ms, from 2 mm past contact); before
+  contact, no skin within reach (no contact by 57 mm of travel); or 45 s without a stop, or
+  the rig halting the needle itself.
 
 Standard library only.
 """
@@ -44,11 +46,13 @@ class Rules:
     on the rig's own clock. Counts are raw readings through the 1 kOhm divider."""
 
     def __init__(self, baseline, depth_mm=5.0, force_limit=600, obstruct_slope=300.0, window_mm=0.5,
-                 obstruct_from_mm=1.0, lost_counts=15.0, lost_ms=100, smooth_n=8, contact_delta=40.0):
+                 obstruct_from_mm=1.0, lost_counts=15.0, lost_ms=100, lost_from_mm=2.0, smooth_n=8,
+                 contact_delta=40.0, reach_mm=57.0):
         self.baseline = baseline
         self.depth_mm, self.force_limit = depth_mm, force_limit
         self.obstruct_slope, self.window_mm, self.obstruct_from_mm = obstruct_slope, window_mm, obstruct_from_mm
-        self.lost_counts, self.lost_ms, self.contact_delta = lost_counts, lost_ms, contact_delta
+        self.lost_counts, self.lost_ms, self.lost_from_mm = lost_counts, lost_ms, lost_from_mm
+        self.contact_delta, self.reach_mm = contact_delta, reach_mm
         self.ring = collections.deque(maxlen=smooth_n)
         self.smoothed = baseline
         self.touching = False
@@ -77,8 +81,18 @@ class Rules:
         self.fired.add(name)
         return name
 
+    def travel(self, travel):
+        """The depth checks alone (rules_travel in rules.c), for travel that has moved on since the
+        last sample: the target depth after contact; before it, no skin within reach. At rest the
+        sensor reads 0, so an unplugged sensor looks like free air; the reach stops that needle."""
+        if not self.touching:
+            return ["noskin"] if self.reach_mm > 0 and travel > self.reach_mm and self.once("noskin") else []
+        self.press = max(0.0, travel - self.contact_travel)
+        return ["target"] if self.press >= self.depth_mm and self.once("target") else []
+
     def feed(self, rig_ms, force, travel):
-        """Returns a list of what this sample revealed: "contact", "target", "ceiling", "obstruction", "lost"."""
+        """Returns a list of what this sample revealed: "contact", "target", "ceiling", "obstruction",
+        "lost", "noskin"."""
         out = []
         self.ring.append(force)
         s = sum(self.ring) / len(self.ring)
@@ -87,14 +101,12 @@ class Rules:
             out.append("ceiling")
         if not self.touching:
             if s < self.baseline + self.contact_delta:
-                return out
+                return out + self.travel(travel)
             self.touching = True
             self.contact_travel = travel
             self.env = s
             out.append("contact")
-        self.press = max(0.0, travel - self.contact_travel)
-        if self.press >= self.depth_mm and self.once("target"):
-            out.append("target")
+        out += self.travel(travel)
         self.env = max(self.env, s)
         if self.hist and self.press < self.hist[-1][0] + 0.01:
             self.hist[-1] = (self.hist[-1][0], self.env)
@@ -105,7 +117,7 @@ class Rules:
             self.slope = (self.env - self.env_at(self.press - w)) / w
             if self.slope > self.obstruct_slope and self.once("obstruction"):
                 out.append("obstruction")
-        if self.press >= 2.0 and force < self.baseline + self.lost_counts:   # judged from 2 mm past contact
+        if self.press >= self.lost_from_mm and force < self.baseline + self.lost_counts:
             if self.low_since is None:
                 self.low_since = rig_ms
             if ((rig_ms - self.low_since) & 0xFFFFFFFF) > self.lost_ms and self.once("lost"):
@@ -117,7 +129,7 @@ class Rules:
 
 class StandIn:
     def __init__(self, host="127.0.0.1", force_port=5601, needle_port=5602, air=80, fast=40, slow=10, cap=40,
-                 depth_mm=5.0, top_mm_s=5.0, run_s=20.0, log=None):
+                 depth_mm=5.0, top_mm_s=5.0, run_s=45.0, log=None):
         self.host, self.force_port, self.needle_port = host, force_port, needle_port
         self.air, self.fast, self.slow, self.cap = air, fast, slow, cap
         self.depth_mm, self.top_mm_s, self.run_s = depth_mm, top_mm_s, run_s
@@ -282,10 +294,7 @@ class StandIn:
                     running_seen = True
                 elif running_seen and halt_state is None:
                     halt_state = st
-            if rules.touching and rules.press < travel - rules.contact_travel:
-                rules.press = travel - rules.contact_travel   # travel moved on since the last sample
-                if rules.press >= rules.depth_mm and rules.once("target"):
-                    stops.append("target")
+            stops += rules.travel(travel)   # travel moved on since the last sample
             stale = latest is None or now - latest[0] > 0.025
             st = latest[1] if latest else 0
             if not running_seen and st & ST_LATCHED and not stale and now - t_resume > 0.1:
@@ -301,9 +310,9 @@ class StandIn:
                 why = "cut-out" if halt_state & ST_CUTOUT else "stop button" if halt_state & ST_BUTTON else "latched"
                 result = f"rig halted it ({why})"
             elif stops:
-                order = ["lost", "ceiling", "obstruction", "target"]
+                order = ["lost", "ceiling", "obstruction", "noskin", "target"]   # the guard's order (guard.c)
                 result = {"lost": "signal lost after contact", "ceiling": "force ceiling", "obstruction": "obstruction",
-                          "target": "target depth reached"}[min(stops, key=order.index)]
+                          "noskin": "no skin within reach", "target": "target depth reached"}[min(stops, key=order.index)]
             elif now - t_start > self.run_s:
                 result = "run too long"
             elif stale or low >= 3:

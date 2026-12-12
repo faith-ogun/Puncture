@@ -1,0 +1,531 @@
+<!DOCTYPE html>
+<html lang="en-GB">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Puncture: a needle that knows how deep it is</title>
+<meta name="description" content="A needle insertion test rig whose every stop is owned by QNX 8.0. On the real rig: 15 of 15 depth runs stopped 5.00 mm past contact, the AI reached that depth about a quarter sooner, and 13 of 13 fault tests passed. Demonstration model, not for clinical use.">
+<meta property="og:type" content="website">
+<meta property="og:title" content="Puncture: a needle that knows how deep it is">
+<meta property="og:description" content="QNX 8.0 finds the skin by touch and stops the needle 5 mm past it, whatever its AI is doing. 15 of 15 depth runs, 13 of 13 fault tests on the real rig.">
+<meta property="og:url" content="https://puncture-qnx.web.app/">
+<meta property="og:image" content="https://puncture-qnx.web.app/img/og.jpg">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="theme-color" content="#0045BB">
+<link rel="icon" type="image/png" href="/assets/puncture-mark.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Figtree:wght@400;500;600;700;800;900&display=swap" rel="stylesheet">
+<style>
+:root {
+  --accent: #0045BB; --accent-ink: #00317F; --accent-tint: #E8EEFA; --accent-line: #C2D2F0;
+  --bg: #f3f4fa; --card: #ffffff; --ink: #1C262F; --muted: #56607a; --line: #e2e5f1;
+  --green: #16a34a; --green-ink: #166534; --green-tint: #e7f7ec;
+  --teal: #0f8a8f; --teal-ink: #0b6468; --teal-tint: #e3f5f5;
+  --violet: #7c3aed; --violet-ink: #5b21b6; --violet-tint: #f1ebff;
+  --amber: #d97706; --amber-ink: #92400e; --amber-tint: #fff3df;
+  --red: #dc2626; --red-ink: #a11d1d; --red-tint: #fdeaea;
+  --slate: #5d6b7a; --slate-tint: #eef0f4;
+  --radius: 20px; --shadow: 0 1px 2px rgba(20,26,51,.05), 0 8px 28px rgba(20,26,51,.07);
+  --mono: ui-monospace, "SFMono-Regular", Menlo, Consolas, monospace;
+}
+* { box-sizing: border-box; }
+html { scroll-behavior: smooth; scroll-padding-top: 84px; }
+html, body { margin: 0; }
+body {
+  font-family: Figtree, system-ui, -apple-system, "Segoe UI", sans-serif;
+  font-size: 18px; line-height: 1.55; color: var(--ink); background: var(--bg);
+  -webkit-font-smoothing: antialiased; overflow-x: hidden;
+}
+img { max-width: 100%; height: auto; display: block; }
+a { color: var(--accent); }
+code { font-family: var(--mono); font-size: .86em; background: rgba(0,69,187,.08); color: var(--accent-ink); padding: 1px 6px; border-radius: 6px; overflow-wrap: anywhere; }
+.wrap { max-width: 1440px; margin: 0 auto; padding: 0 clamp(16px, 3vw, 48px); }
+svg.i { fill: none; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+
+/* top bar */
+.bar { position: sticky; top: 0; z-index: 10; background: rgba(243,244,250,.88); backdrop-filter: saturate(1.4) blur(10px); -webkit-backdrop-filter: saturate(1.4) blur(10px); border-bottom: 1px solid var(--line); }
+.bar .wrap { display: flex; align-items: center; gap: 20px; min-height: 68px; }
+.bar .home { display: flex; align-items: center; flex: none; }
+.bar .home img { height: 34px; width: auto; }
+.bar nav { display: flex; flex-wrap: wrap; gap: 4px 22px; margin-left: auto; }
+.bar nav a { color: var(--ink); text-decoration: none; font-weight: 600; font-size: 16px; }
+.bar nav a:hover { color: var(--accent); }
+.bar .gh { flex: none; }
+
+/* buttons and chips */
+.btns { display: flex; flex-wrap: wrap; gap: 12px; }
+.btn { display: inline-flex; align-items: center; gap: 10px; padding: 13px 20px; border-radius: 14px; font: 700 17px/1.2 Figtree, system-ui, sans-serif; text-decoration: none; border: 2px solid var(--accent-line); background: var(--card); color: var(--accent-ink); box-shadow: 0 1px 2px rgba(20,26,51,.06); transition: transform .12s, box-shadow .12s, border-color .12s; }
+.btn:hover { transform: translateY(-1px); border-color: var(--accent); box-shadow: 0 6px 18px rgba(0,69,187,.14); }
+.btn:focus-visible { outline: 3px solid var(--accent); outline-offset: 3px; }
+.btn svg { width: 20px; height: 20px; flex: none; stroke: currentColor; }
+.btn.primary { background: var(--accent); border-color: var(--accent); color: #fff; }
+.btn.primary:hover { background: var(--accent-ink); border-color: var(--accent-ink); }
+.btn.film { background: var(--ink); border-color: var(--ink); color: #fff; }
+.btn.small { padding: 9px 14px; font-size: 16px; border-radius: 12px; }
+.btn[hidden] { display: none; }
+.chips { display: flex; flex-wrap: wrap; gap: 8px 10px; }
+.chip { display: inline-flex; align-items: center; gap: 8px; padding: 7px 13px; border-radius: 999px; font-size: 15px; font-weight: 700; background: var(--card); border: 1px solid var(--line); color: var(--ink); }
+.chip svg { width: 17px; height: 17px; flex: none; }
+.chip.blue { background: var(--accent-tint); border-color: var(--accent-line); color: var(--accent-ink); } .chip.blue svg { stroke: var(--accent); }
+.chip.slate { background: var(--slate-tint); color: #3b4552; } .chip.slate svg { stroke: var(--slate); }
+.chip.violet { background: var(--violet-tint); border-color: #ddd0fb; color: var(--violet-ink); } .chip.violet svg { stroke: var(--violet); }
+
+/* hero */
+.hero { padding: clamp(28px, 5vw, 64px) 0 clamp(24px, 4vw, 48px); }
+.hero .grid { display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 6fr); gap: clamp(24px, 4vw, 56px); align-items: center; }
+.hero .logo { width: min(420px, 90%); margin: 0 0 10px; }
+.tagline { margin: 0 0 22px; font-size: clamp(22px, 2.3vw, 30px); font-style: italic; font-weight: 600; color: var(--accent-ink); }
+.lede { margin: 0 0 14px; font-size: clamp(18px, 1.5vw, 21px); }
+.lede strong { color: var(--accent-ink); }
+.hero .btns { margin: 26px 0 22px; }
+.giffig { margin: 0; background: var(--card); border: 1px solid var(--line); border-radius: var(--radius); box-shadow: var(--shadow); padding: 12px; }
+.giffig img { width: 100%; border-radius: 12px; aspect-ratio: 4 / 3; object-fit: cover; background: #e9ebf3; }
+.giffig figcaption { padding: 12px 6px 4px; font-size: 15px; color: var(--muted); }
+
+/* sections */
+section.block { padding: clamp(36px, 5vw, 64px) 0; }
+section.block + section.block { border-top: 1px solid var(--line); }
+.head { display: flex; align-items: flex-start; gap: 16px; margin-bottom: 26px; }
+.tile { width: 48px; height: 48px; border-radius: 14px; display: grid; place-items: center; flex: none; }
+.tile svg { width: 26px; height: 26px; }
+.tile.sm { width: 40px; height: 40px; border-radius: 12px; }
+.tile.sm svg { width: 22px; height: 22px; }
+.t-blue { background: var(--accent-tint); } .t-blue svg { stroke: var(--accent); }
+.t-green { background: var(--green-tint); } .t-green svg { stroke: var(--green); }
+.t-teal { background: var(--teal-tint); } .t-teal svg { stroke: var(--teal); }
+.t-violet { background: var(--violet-tint); } .t-violet svg { stroke: var(--violet); }
+.t-amber { background: var(--amber-tint); } .t-amber svg { stroke: var(--amber); }
+.t-red { background: var(--red-tint); } .t-red svg { stroke: var(--red); }
+.t-slate { background: var(--slate-tint); } .t-slate svg { stroke: var(--slate); }
+h2 { margin: 0; font-size: clamp(30px, 3.4vw, 44px); font-weight: 900; letter-spacing: -0.025em; line-height: 1.1; }
+.head p { margin: 8px 0 0; color: var(--muted); font-size: 18px; max-width: none; }
+h3 { margin: 0 0 8px; font-size: 22px; font-weight: 800; letter-spacing: -0.01em; line-height: 1.25; }
+.card { background: var(--card); border: 1px solid var(--line); border-radius: var(--radius); box-shadow: var(--shadow); padding: clamp(18px, 2vw, 26px); min-width: 0; }
+.card p { margin: 0 0 10px; }
+.card p:last-child { margin-bottom: 0; }
+.cols-3 { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 20px; }
+.cols-2 { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 20px; }
+.cols-4 { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 20px; }
+.gap { margin-top: 20px; }
+
+/* results */
+.stat { border-top: 6px solid var(--c); }
+.stat .top { display: flex; align-items: center; gap: 14px; margin-bottom: 12px; }
+.stat .big { font-size: clamp(44px, 4.6vw, 64px); font-weight: 900; letter-spacing: -0.03em; line-height: 1; color: var(--c); font-variant-numeric: tabular-nums; }
+.stat h3 { color: var(--ink); }
+.stat.green { --c: var(--green); } .stat.teal { --c: var(--teal); } .stat.violet { --c: var(--violet); }
+.fig { margin: 0; }
+.fig img { width: 100%; border-radius: 12px; border: 1px solid var(--line); background: #fff; }
+.fig figcaption { margin-top: 12px; font-size: 15px; color: var(--muted); }
+.fig a.zoom { display: block; cursor: zoom-in; }
+.fig.wide img { max-width: 1200px; margin: 0 auto; }
+.fig.wide figcaption { max-width: 1200px; margin-left: auto; margin-right: auto; }
+.fig h3 { margin-bottom: 12px; }
+.where-note { margin-top: 18px; font-size: 16px; color: var(--muted); }
+
+table.faults { width: 100%; border-collapse: collapse; font-size: 17px; }
+table.faults th { text-align: left; font-size: 15px; font-weight: 800; color: var(--muted); padding: 10px 12px; border-bottom: 2px solid var(--line); }
+table.faults td { padding: 12px; border-bottom: 1px solid var(--line); vertical-align: top; }
+table.faults tr:last-child td { border-bottom: 0; }
+table.faults td.n { font-weight: 900; font-size: 20px; color: var(--violet); text-align: center; white-space: nowrap; }
+table.faults th.n { text-align: center; }
+table.faults td.f { font-weight: 700; width: 32%; }
+.okmark { display: inline-flex; align-items: center; gap: 6px; font-weight: 700; color: var(--green-ink); }
+
+/* how it works */
+.step { position: relative; }
+.step .no { position: absolute; top: 18px; right: 20px; font-size: 44px; font-weight: 900; color: #eef0f7; line-height: 1; }
+.step .tile { margin-bottom: 14px; }
+.rules { margin: 10px 0 0; padding: 0; list-style: none; display: grid; gap: 6px; }
+.rules li { display: flex; gap: 8px; font-size: 17px; }
+.rules li::before { content: ""; width: 8px; height: 8px; border-radius: 50%; background: var(--red); flex: none; margin-top: 9px; }
+
+/* what runs where */
+.place { border-left: 6px solid var(--c); }
+.place.blue { --c: var(--accent); } .place.teal { --c: var(--teal); } .place.amber { --c: var(--amber); }
+.place .role { display: inline-block; margin: 0 0 12px; padding: 3px 11px; border-radius: 999px; font-size: 15px; font-weight: 800; background: var(--accent-tint); color: var(--accent-ink); }
+.place.teal .role { background: var(--teal-tint); color: var(--teal-ink); }
+.place.amber .role { background: var(--amber-tint); color: var(--amber-ink); }
+.place ul { margin: 0; padding-left: 20px; }
+.place li { margin-bottom: 8px; }
+.place li:last-child { margin-bottom: 0; }
+.callout { display: flex; align-items: center; gap: 16px; padding: 18px 22px; border-radius: var(--radius); background: var(--accent-tint); border: 1px solid var(--accent-line); color: var(--accent-ink); font-size: clamp(20px, 2vw, 26px); font-weight: 800; letter-spacing: -0.01em; }
+.callout .tile { background: #fff; }
+
+/* photos */
+.photos { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 16px; }
+.photo { margin: 0; background: var(--card); border: 1px solid var(--line); border-radius: 16px; box-shadow: var(--shadow); padding: 10px; }
+.photo img { width: 100%; aspect-ratio: 4 / 3; object-fit: cover; border-radius: 10px; background: #e9ebf3; }
+.photo figcaption { padding: 10px 4px 2px; font-size: 15px; color: var(--muted); }
+
+/* try it */
+.try { display: flex; flex-direction: column; gap: 12px; text-decoration: none; color: inherit; transition: transform .12s, box-shadow .12s, border-color .12s; }
+.try:hover { transform: translateY(-2px); border-color: var(--accent-line); box-shadow: 0 10px 30px rgba(0,69,187,.12); }
+.try:focus-visible { outline: 3px solid var(--accent); outline-offset: 3px; }
+.try .go { margin-top: auto; display: inline-flex; align-items: center; gap: 8px; font-weight: 800; color: var(--accent); }
+.try .go svg { width: 18px; height: 18px; stroke: currentColor; }
+.try[hidden] { display: none; }
+.try p { margin: 0; }
+
+/* scope */
+.scope .card h3 { font-size: 19px; }
+.scope .card p { font-size: 17px; color: #3b4552; }
+
+footer { padding: 36px 0 48px; border-top: 1px solid var(--line); }
+footer .wrap { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 18px 24px; align-items: center; }
+footer img { width: 54px; height: 54px; }
+footer p { margin: 0; font-size: 15px; color: var(--muted); }
+footer p strong { color: var(--ink); }
+footer .disclaimer { font-size: 17px; font-weight: 800; color: var(--ink); margin-bottom: 4px; }
+
+@media (max-width: 1180px) {
+  .cols-4 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .photos { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .bar nav { gap: 4px 16px; }
+}
+@media (max-width: 980px) {
+  .hero .grid { grid-template-columns: minmax(0, 1fr); }
+  .cols-3 { grid-template-columns: minmax(0, 1fr); }
+  .bar nav { display: none; }
+  .bar .gh { margin-left: auto; }
+}
+@media (max-width: 760px) {
+  body { font-size: 17px; }
+  .cols-2, .cols-4 { grid-template-columns: minmax(0, 1fr); }
+  .head { gap: 12px; }
+  .tile { width: 42px; height: 42px; }
+  .tile svg { width: 23px; height: 23px; }
+  .btn { flex: 1 1 100%; justify-content: center; }
+  .bar .gh { flex: none; }
+  .bar .gh .lbl { display: none; }
+  table.faults thead { display: none; }
+  table.faults, table.faults tbody, table.faults tr, table.faults td { display: block; width: 100%; }
+  table.faults tr { padding: 12px 0; border-bottom: 1px solid var(--line); }
+  table.faults tr:last-child { border-bottom: 0; }
+  table.faults td { border: 0; padding: 3px 0; }
+  table.faults td.f { width: 100%; font-size: 18px; }
+  table.faults td.n { text-align: left; font-size: 16px; }
+  table.faults td.n::after { content: " runs"; font-weight: 700; color: var(--muted); }
+  table.faults td.n.one::after { content: " test"; }
+  .callout { font-size: 19px; padding: 16px; }
+  .head { display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: center; gap: 12px 14px; }
+  .head > div { display: contents; }
+  .head p { grid-column: 1 / -1; margin-top: 0; }
+}
+@media (max-width: 520px) {
+  .photos { grid-template-columns: minmax(0, 1fr); }
+  .tagline { font-size: 20px; }
+  .step .no { font-size: 36px; }
+}
+</style>
+</head>
+<body>
+
+<header class="bar">
+  <div class="wrap">
+    <a class="home" href="/" aria-label="Puncture, home"><img src="/assets/puncture-logo.png" alt="Puncture" width="116" height="34"></a>
+    <nav aria-label="Sections">
+      <a href="#results">Results</a>
+      <a href="#how">How it works</a>
+      <a href="#where">What runs where</a>
+      <a href="#try">Try it</a>
+      <a href="/simulator/">Simulator</a>
+    </nav>
+    <a class="btn small gh" href="https://github.com/faith-ogun/Puncture" aria-label="Code on GitHub"><svg class="i" viewBox="0 0 24 24"><path d="M16 18l6-6-6-6M8 6l-6 6 6 6"/></svg><span class="lbl">Code on GitHub</span></a>
+  </div>
+</header>
+
+<main>
+<section class="hero">
+  <div class="wrap grid">
+    <div>
+      <h1 style="margin:0"><img class="logo" src="/assets/puncture-logo.png" alt="Puncture" width="1129" height="332"></h1>
+      <p class="tagline">a needle that knows how deep it is</p>
+      <p class="lede">A servo drives a syringe needle into silicone practice skin. <strong>QNX 8.0</strong> finds the skin by touch, measures depth from that contact point and stops the needle <strong>5 mm past it</strong>, or sooner if the needle meets something hard or the force signal is lost, whatever its AI is doing.</p>
+      <p class="lede"><strong>The AI sets the speed. QNX owns the stop.</strong></p>
+      <div class="btns">
+        <a class="btn film" id="filmBtn" href="#" hidden target="_blank" rel="noopener"><svg class="i" viewBox="0 0 24 24"><path d="M6 4l14 8-14 8z"/></svg>Watch the film</a>
+        <a class="btn primary" href="/simulator/"><svg class="i" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="13" rx="2"/><path d="M8 21h8M12 17v4M7 12l3-3 3 3 4-4"/></svg>Try the simulator</a>
+        <a class="btn" href="/codelab/"><svg class="i" viewBox="0 0 24 24"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20V3H6.5A2.5 2.5 0 0 0 4 5.5v14zM20 17v4H6.5A2.5 2.5 0 0 1 4 18.5"/><path d="M9 7h7M9 11h5"/></svg>Codelab companion</a>
+        <a class="btn" href="https://github.com/faith-ogun/Puncture"><svg class="i" viewBox="0 0 24 24"><path d="M16 18l6-6-6-6M8 6l-6 6 6 6"/></svg>Code on GitHub</a>
+      </div>
+      <div class="chips">
+        <span class="chip blue"><svg class="i" viewBox="0 0 24 24"><rect x="5" y="5" width="14" height="14" rx="2"/><path d="M9 1v4M15 1v4M9 19v4M15 19v4M1 9h4M1 15h4M19 9h4M19 15h4"/></svg>QNX 8.0 on QEMU, aarch64</span>
+        <span class="chip violet"><svg class="i" viewBox="0 0 24 24"><path d="M8 21h8M12 17v4M7 4h10l-1 6a4 4 0 0 1-8 0L7 4zM17 5h3v2a3 3 0 0 1-3 3M7 5H4v2a3 3 0 0 0 3 3"/></svg>Robotics &amp; Medical, QNX Global Hackathon 2026</span>
+        <span class="chip slate"><svg class="i" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 8v5M12 16.5v.5"/></svg>Demonstration model, not for clinical use.</span>
+      </div>
+    </div>
+    <figure class="giffig">
+      <img src="/assets/hero.gif" width="840" height="630" alt="On the real rig, the needle comes down on its arm, touches the silicone skin, slows as it goes in and stops 5 mm past the point of contact, where QNX holds it.">
+      <figcaption>The real rig: the needle comes down, touches the skin, slows as it goes in and stops 5 mm past the point of contact, where QNX holds it.</figcaption>
+    </figure>
+  </div>
+</section>
+
+<section class="block" id="results">
+  <div class="wrap">
+    <div class="head">
+      <span class="tile t-green"><svg class="i" viewBox="0 0 24 24"><path d="M22 11.1V12a10 10 0 1 1-5.9-9.1"/><path d="M22 4L12 14l-3-3"/></svg></span>
+      <div>
+        <h2>Counted on the real rig</h2>
+        <p>Saturday 12 December 2026, with QNX deciding every stop: an Arduino Uno R3, an MG90S servo and 3 mm silicone practice skin on a lab stand, and QNX 8.0 in QEMU on a laptop.</p>
+      </div>
+    </div>
+
+    <div class="cols-3">
+      <div class="card stat green">
+        <div class="top"><span class="tile sm t-green"><svg class="i" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="5"/><circle cx="12" cy="12" r="1"/></svg></span><span class="big">15 of 15</span></div>
+        <h3>depth runs stopped 5.00 mm past contact</h3>
+        <p>At three skin heights whose contact points sat about 7 mm apart (39.8 to 47.6 mm below the start). The guard was never told where the skin was; a needle stopping at a fixed 52 mm of travel would have ended 5, 7 and 12 mm into the skin.</p>
+      </div>
+      <div class="card stat teal">
+        <div class="top"><span class="tile sm t-teal"><svg class="i" viewBox="0 0 24 24"><path d="M12 14l4-4M3.3 19a10 10 0 1 1 17.4 0"/></svg></span><span class="big">5 of 5</span></div>
+        <h3>the AI reached the same depth about a quarter sooner</h3>
+        <p>A fixed slow speed after contact took 21.7 to 21.8 s from arming to 5.00 mm; the AI planner took 15.8 to 17.6 s. Both stopped at 5.00 mm: the AI sets the speed and the guard sets the stop.</p>
+      </div>
+      <div class="card stat violet">
+        <div class="top"><span class="tile sm t-violet"><svg class="i" viewBox="0 0 24 24"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/><path d="M9 12l2 2 4-4"/></svg></span><span class="big">13 of 13</span></div>
+        <h3>fault tests passed</h3>
+        <p>All 12 fault runs stopped or held the needle as designed, and the kernel refused <code>/dev/needle</code> to the AI's security type.</p>
+      </div>
+    </div>
+
+    <div class="cols-2 gap">
+      <figure class="card fig">
+        <h3>Depth is counted from the touch</h3>
+        <a class="zoom" href="/img/depth-chart.webp" aria-label="Open the full-size image"><img src="/img/depth-chart.webp" width="1650" height="830" loading="lazy" alt="Chart of the 15 depth runs at three skin heights: in every run the stop sits 5.00 mm below the skin's surface at contact, while a fixed travel to 52 mm would have ended 5, 7 or 12 mm into the skin."></a>
+        <figcaption>Each run: the skin's surface at contact (bar) and the stop 5.00 mm past it (dot), at the skin's own height, raised on card, and raised on two layers of card. The dashed line is a fixed travel to 52 mm, for comparison.</figcaption>
+      </figure>
+      <figure class="card fig">
+        <h3>The AI sets the speed</h3>
+        <a class="zoom" href="/img/ai-speed.webp" aria-label="Open the full-size image"><img src="/img/ai-speed.webp" width="1600" height="686" loading="lazy" alt="Dot chart of seconds from arming to the stop: the AI planner took 15.8 to 17.6 s and a fixed slow speed took 21.7 to 21.8 s, 5 runs each."></a>
+        <figcaption>Seconds from arming to the stop, 5 runs each with the skin at its own height. The fixed slow speed ran at 80% in air and 10% once touching. Every run stopped 5.00 mm past contact.</figcaption>
+      </figure>
+    </div>
+
+    <div class="card gap">
+      <h3>Faults: 13 of 13 tests passed</h3>
+      <table class="faults">
+        <thead><tr><th>Fault</th><th class="n">Runs</th><th>What happened</th></tr></thead>
+        <tbody>
+          <tr><td class="f">AI planner killed mid-approach</td><td class="n">3</td><td>SLM restarted it; the guard held meanwhile; all 3 ended at 5.00 mm past contact</td></tr>
+          <tr><td class="f">Guard killed after contact</td><td class="n">3</td><td><code>rm_needle</code> stopped the needle as its writer died; SLM brought the guard back idle; the next run stopped at 5.00 mm</td></tr>
+          <tr><td class="f">The laptop's bridge frozen, then killed</td><td class="n">2</td><td>The controller board's own cut-out halted the needle in the air ("CUT-OUT: no word from QNX for 150 ms")</td></tr>
+          <tr><td class="f">Force sensor unplugged mid-press</td><td class="n">2</td><td>Stopped as "signal lost after contact"</td></tr>
+          <tr><td class="f">Force sensor unplugged before the run</td><td class="n">2</td><td>Stopped as "no skin within reach" at 56.9 mm</td></tr>
+          <tr><td class="f">A program of the AI's type opens <code>/dev/needle</code></td><td class="n one">1</td><td>Refused by the kernel ("Operation not permitted"); <code>/dev/force</code> and the guard still reachable</td></tr>
+        </tbody>
+      </table>
+    </div>
+
+    <div class="cols-2 gap">
+      <figure class="card fig">
+        <h3>The kernel's record of a guard kill</h3>
+        <a class="zoom" href="/img/kernel-trace.webp" aria-label="Open the full-size image"><img src="/img/kernel-trace.webp" width="1500" height="1035" loading="lazy" alt="A tracelogger summary of the guard killed on the rig: run armed, rm_needle writer closed with the pin stopped and latched, SLM starts a new guard and restarts the planner."></a>
+        <figcaption>In order: run armed, guard killed, <code>rm_needle</code> "writer closed; pin stopped and latched", SLM starts a new guard, SLM restarts the planner.</figcaption>
+      </figure>
+      <figure class="card fig">
+        <h3>The kernel keeps the AI off the needle</h3>
+        <a class="zoom" href="/img/secpol.webp" aria-label="Open the full-size image"><img src="/img/secpol.webp" width="1650" height="630" loading="lazy" alt="The security policy probe run as the planner's type on the enforcing image: opening /dev/needle for writing and for reading is refused; /dev/force and the guard are allowed."></a>
+        <figcaption>On the enforcing image, a program of the AI planner's security type is refused <code>/dev/needle</code> for writing and for reading. It can still read <code>/dev/force</code> and reach the guard.</figcaption>
+      </figure>
+    </div>
+
+    <p class="where-note">Depth past contact is the guard's own figure, from the speeds it sent and how long each lasted. Thresholds were set from 30 calibration runs that morning; every counted run used guard commit <code>eb68825</code>. The results are counts and depths: QEMU runs in software emulation, so its timing describes the laptop.</p>
+  </div>
+</section>
+
+<section class="block" id="how">
+  <div class="wrap">
+    <div class="head">
+      <span class="tile t-blue"><svg class="i" viewBox="0 0 24 24"><path d="M9 6h11M9 12h11M9 18h11M4 6h.01M4 12h.01M4 18h.01"/></svg></span>
+      <div>
+        <h2>How it works, in four steps</h2>
+        <p>One force sensor, one guard on QNX that owns the stop, and an AI that can only propose a speed.</p>
+      </div>
+    </div>
+    <div class="cols-4">
+      <div class="card step">
+        <span class="no">1</span>
+        <span class="tile t-blue"><svg class="i" viewBox="0 0 24 24"><path d="M18 11V6a2 2 0 0 0-4 0M14 10V4a2 2 0 0 0-4 0v2M10 10.5V6a2 2 0 0 0-4 0v8"/><path d="M18 8a2 2 0 1 1 4 0v6a8 8 0 0 1-8 8h-2c-2.8 0-4.5-.86-5.99-2.34l-3.6-3.6a2 2 0 0 1 2.83-2.82L7 15"/></svg></span>
+        <h3>Find the skin by touch</h3>
+        <p>A force sensor under the skin reads zero while the needle moves through air and jumps the moment the tip touches. That moment is contact.</p>
+      </div>
+      <div class="card step">
+        <span class="no">2</span>
+        <span class="tile t-green"><svg class="i" viewBox="0 0 24 24"><path d="M3 17L17 3l4 4L7 21zM7 13l2 2M10 10l2 2M13 7l2 2"/></svg></span>
+        <h3>Measure depth from contact</h3>
+        <p>The guard counts every millimetre from where it felt the skin, so the stop lands at the same depth however the skin sits.</p>
+      </div>
+      <div class="card step">
+        <span class="no">3</span>
+        <span class="tile t-red"><svg class="i" viewBox="0 0 24 24"><path d="M7.9 2h8.2L22 7.9v8.2L16.1 22H7.9L2 16.1V7.9z"/><path d="M8 12h8"/></svg></span>
+        <h3>Stop on whichever comes first</h3>
+        <ul class="rules">
+          <li>the target depth, 5.00 mm past contact: the normal end of a run</li>
+          <li>an obstruction: the force climbing over 300 counts per mm, as when a needle meets bone</li>
+          <li>the force ceiling, 600 counts</li>
+          <li>the signal lost for over 100 ms, from 2 mm past contact</li>
+          <li>no skin within reach: no contact by 57 mm of travel</li>
+        </ul>
+      </div>
+      <div class="card step">
+        <span class="no">4</span>
+        <span class="tile t-violet"><svg class="i" viewBox="0 0 24 24"><rect x="5" y="5" width="14" height="14" rx="2"/><path d="M9 1v4M15 1v4M9 19v4M15 19v4M1 9h4M1 15h4M19 9h4M19 15h4"/></svg></span>
+        <h3>Let the AI set the speed, and only ask</h3>
+        <p>A small neural network on QNX reads the force curve and proposes a speed: fast through air, slower once touching, slower still near the target or when it predicts the force there will near the ceiling. It runs at low priority, and the kernel refuses it the needle.</p>
+      </div>
+    </div>
+  </div>
+</section>
+
+<section class="block" id="where">
+  <div class="wrap">
+    <div class="head">
+      <span class="tile t-violet"><svg class="i" viewBox="0 0 24 24"><path d="M12 3l9 5-9 5-9-5 9-5zM3 13l9 5 9-5"/></svg></span>
+      <div>
+        <h2>What runs where</h2>
+        <p>Three pieces, one rule: the decisions are made on QNX, and each layer below can still stop the needle on its own.</p>
+      </div>
+    </div>
+    <div class="cols-3">
+      <div class="card place blue">
+        <h3>QNX 8.0, in QEMU on a laptop</h3>
+        <span class="role">decides every stop</span>
+        <ul>
+          <li>The <b>guard</b> wakes on a timer pulse every millisecond at FIFO priority 63, runs the stop rules on every force sample and is the only writer to <code>/dev/needle</code>.</li>
+          <li><code>/dev/force</code> and <code>/dev/needle</code> are resource managers. If the guard dies, <code>rm_needle</code> stops and latches the needle.</li>
+          <li>The <b>AI planner</b>, a network of 193 numbers at FIFO priority 10, proposes a speed every 10 ms and can only ask.</li>
+          <li><b>SLM</b> starts all four programs and restarts any that die; <b>secpol</b> gives each its own security type; <b>tracelogger</b> records it all.</li>
+        </ul>
+      </div>
+      <div class="card place teal">
+        <h3>The bridge, on the laptop</h3>
+        <span class="role">carries messages, decides nothing</span>
+        <ul>
+          <li>A small Python program passes lines between the controller board's USB port and QNX, unchanged.</li>
+          <li>Every line ends in a Fletcher-16 check, and <code>rm_needle</code> restates its command every 20 ms, so a garbled line is dropped and the next one arrives.</li>
+          <li>Freeze it or kill it, and the controller board halts the needle by itself.</li>
+        </ul>
+      </div>
+      <div class="card place amber">
+        <h3>The controller board</h3>
+        <span class="role">drives the servo, with its own cut-out</span>
+        <ul>
+          <li>An Arduino Uno R3 samples the force sensor every millisecond and drives the MG90S servo that moves the needle.</li>
+          <li>Its LCD and RGB LED show every stop and who made it; its stop button halts the needle.</li>
+          <li>If no word arrives from QNX for 150 ms, it stops the servo itself.</li>
+        </ul>
+      </div>
+    </div>
+    <figure class="card fig wide gap">
+      <a class="zoom" href="/img/architecture.webp" aria-label="Open the full-size image"><img src="/img/architecture.webp" width="1800" height="1080" loading="lazy" alt="Architecture: the rig controller with its own cut-out, the laptop's bridge, and inside QEMU on the laptop QNX 8.0 with /dev/force, the guard, /dev/needle and the AI planner, kept off /dev/needle by the kernel, with SLM, secpol and tracelogger."></a>
+      <figcaption>Read it from the rig up: each force sample travels over USB through the bridge to <code>/dev/force</code>; the guard applies the stop rules and writes to <code>/dev/needle</code>; the planner proposes a speed by <code>MsgSend</code> and the guard caps it.</figcaption>
+    </figure>
+    <div class="callout gap">
+      <span class="tile t-blue"><svg class="i" viewBox="0 0 24 24"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg></span>
+      QNX owns every stop; the AI only asks.
+    </div>
+  </div>
+</section>
+
+<section class="block" id="desk">
+  <div class="wrap">
+    <div class="head">
+      <span class="tile t-amber"><svg class="i" viewBox="0 0 24 24"><path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z"/><circle cx="12" cy="13" r="4"/></svg></span>
+      <div>
+        <h2>On the desk</h2>
+        <p>A needle insertion test rig: a lab stand, a servo-driven syringe arm with a 23G needle, and 3 mm silicone skin in a 10 cm embroidery hoop, one of its three feet on a force sensor.</p>
+      </div>
+    </div>
+    <div class="photos">
+      <figure class="photo"><img src="/img/rig-whole.webp" width="1100" height="1084" loading="lazy" alt="The whole rig with the needle raised: lab stand, servo arm and the silicone skin in its hoop."><figcaption>The whole rig, needle raised.</figcaption></figure>
+      <figure class="photo"><img src="/img/rig-arm-close.webp" width="1400" height="1050" loading="lazy" alt="Close-up of the servo, the syringe-barrel arm and the needle above the skin."><figcaption>Servo, arm and needle; the force sensor sits under the near foot of the hoop.</figcaption></figure>
+      <figure class="photo"><img src="/img/guard-killed.webp" width="1200" height="923" loading="lazy" alt="The needle held in the skin after the guard was killed."><figcaption>Guard killed after contact: the needle holds where it stopped.</figcaption></figure>
+      <figure class="photo"><img src="/img/lcd-stopped.webp" width="1400" height="933" loading="lazy" alt="The controller board's LCD reading STOPPED BY QNX."><figcaption>The controller board's LCD names who stopped the needle.</figcaption></figure>
+    </div>
+  </div>
+</section>
+
+<section class="block" id="try">
+  <div class="wrap">
+    <div class="head">
+      <span class="tile t-teal"><svg class="i" viewBox="0 0 24 24"><path d="M6 4l14 8-14 8z"/></svg></span>
+      <div>
+        <h2>Try it</h2>
+        <p>Watch it run, push the simulated rig yourself, or build it from the code.</p>
+      </div>
+    </div>
+    <div class="cols-3" id="tryCards">
+      <a class="card try" id="filmCard" href="#" hidden target="_blank" rel="noopener">
+        <span class="tile t-red"><svg class="i" viewBox="0 0 24 24"><rect x="2" y="5" width="20" height="14" rx="3"/><path d="M10 9l5 3-5 3z"/></svg></span>
+        <h3>Watch the film</h3>
+        <p>The real rig, the counted runs and the fault tests, with QNX deciding every stop.</p>
+        <span class="go">Open the film <svg class="i" viewBox="0 0 24 24"><path d="M5 12h14M13 6l6 6-6 6"/></svg></span>
+      </a>
+      <a class="card try" href="/simulator/">
+        <span class="tile t-blue"><svg class="i" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="13" rx="2"/><path d="M8 21h8M12 17v4M7 12l3-3 3 3 4-4"/></svg></span>
+        <h3>Try the simulator</h3>
+        <p>The rig's physics and a JavaScript stand-in for the guard, with the guard's thresholds, in your browser. Unplug the sensor, add a hard layer, silence the guard. No QNX runs on that page.</p>
+        <span class="go">Open the simulator <svg class="i" viewBox="0 0 24 24"><path d="M5 12h14M13 6l6 6-6 6"/></svg></span>
+      </a>
+      <a class="card try" href="/codelab/">
+        <span class="tile t-amber"><svg class="i" viewBox="0 0 24 24"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20V3H6.5A2.5 2.5 0 0 0 4 5.5v14zM20 17v4H6.5A2.5 2.5 0 0 1 4 18.5"/><path d="M9 7h7M9 11h5"/></svg></span>
+        <h3>Codelab companion</h3>
+        <p>The page to keep open beside the codelab: each step, and which layer stops the needle.</p>
+        <span class="go">Open the companion <svg class="i" viewBox="0 0 24 24"><path d="M5 12h14M13 6l6 6-6 6"/></svg></span>
+      </a>
+      <a class="card try" href="https://github.com/faith-ogun/Puncture">
+        <span class="tile t-violet"><svg class="i" viewBox="0 0 24 24"><path d="M16 18l6-6-6-6M8 6l-6 6 6 6"/></svg></span>
+        <h3>Code on GitHub</h3>
+        <p>The QNX programs, the security policy and SLM configuration, the controller board's sketch, the bridge and the scripts. MIT licence for Puncture's own code.</p>
+        <span class="go">Open the repository <svg class="i" viewBox="0 0 24 24"><path d="M5 12h14M13 6l6 6-6 6"/></svg></span>
+      </a>
+    </div>
+  </div>
+</section>
+
+<section class="block scope" id="scope">
+  <div class="wrap">
+    <div class="head">
+      <span class="tile t-slate"><svg class="i" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 8v5M12 16.5v.5"/></svg></span>
+      <div>
+        <h2>What this is not</h2>
+      </div>
+    </div>
+    <div class="cols-4">
+      <div class="card"><h3>A medical device</h3><p>Demonstration model, not for clinical use: a tabletop rig with a hobby servo and silicone practice skin. It does not show that force identifies tissue layers in living people.</p></div>
+      <div class="card"><h3>A benchmark of QNX</h3><p>QEMU runs the aarch64 image in software emulation, so its timing describes the laptop. The results are counts and depths, with no comparison with another operating system.</p></div>
+      <div class="card"><h3>The hard-object stop on the real rig</h3><p>It is shown on the simulated rig through QNX: 5 of 5 hard-layer runs stopped on obstruction, 0.22 mm into the layer. On the real rig a badge under the skin rode down with the skin; an anchored "bone" is the next build.</p></div>
+      <div class="card"><h3>A large model</h3><p>The AI is a network of 193 numbers run inside QNX, with no cloud and no paid model, trained on the laptop from 60 simulated runs fitted to the real rig's force pushes, and checked against pushes recorded on the real rig.</p></div>
+    </div>
+  </div>
+</section>
+</main>
+
+<footer>
+  <div class="wrap">
+    <img src="/assets/puncture-mark.png" alt="" width="54" height="54">
+    <div>
+      <p class="disclaimer">Demonstration model, not for clinical use.</p>
+      <p><strong>QNX owns every stop.</strong> Puncture's own code is under the MIT licence. QNX software (the SDP, its binaries and system images) is licensed by BlackBerry QNX under its own terms and is not included.</p>
+      <p>Faith Ogundimu · QNX Global Hackathon, Robotics &amp; Medical · December 2026 · <a href="https://github.com/faith-ogun/Puncture">github.com/faith-ogun/Puncture</a></p>
+    </div>
+  </div>
+</footer>
+
+<script>
+// Faith's YouTube link for the film. Leave it empty and the "Watch the film" buttons stay hidden.
+const FILM_URL = "";
+if (FILM_URL) {
+  for (const id of ["filmBtn", "filmCard"]) {
+    const el = document.getElementById(id);
+    el.href = FILM_URL;
+    el.hidden = false;
+  }
+  document.getElementById("tryCards").className = "cols-4";   // four cards with the film's
+}
+</script>
+</body>
+</html>

@@ -441,7 +441,7 @@ const ICON = {
 const svgI = (name, color) => `<svg class="i" viewBox="0 0 24 24"${color ? ` style="stroke:${color}"` : ""}>${ICON[name]}</svg>`;
 
 const FAULTS = [
-  { id: "unplug", icon: "plug", label: "Unplug the force sensor", about: "The reading drops to 0. After contact QNX stops: signal lost. In free air it cannot tell, since the skin's resting load is 0 too." },
+  { id: "unplug", icon: "plug", label: "Unplug the force sensor", about: "The reading drops to 0. After contact QNX stops: signal lost. Before contact QNX never feels the skin and stops at 57 mm of travel (no skin within reach), unless the rig's own travel limit halts the needle first." },
   { id: "pause", icon: "pause", label: "Stop the force samples", about: "The link stays up and the samples stop. QNX holds the needle until they come back." },
   { id: "silent", icon: "mute", label: "QNX goes silent", about: "No command line reaches the rig. Its cut-out halts the needle 150 ms after the last one." },
   { id: "noisy", icon: "wave", label: "Noisy USB link", about: "1 command line in 7 garbled, as measured on the Uno R3. The rig drops each one." },

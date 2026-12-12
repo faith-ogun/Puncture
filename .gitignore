@@ -38,3 +38,8 @@ build/
 out/
 *.o
 .claude/settings.local.json
+
+# the website's build output and Firebase's local cache (site/build.sh, firebase.json)
+site/public/
+.firebase/
+firebase-debug*.log

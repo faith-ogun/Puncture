@@ -126,7 +126,7 @@ canvas { width: 100%; height: 100%; display: block; }
 .pill.green { background: var(--green-tint); color: #166534; }
 
 /* readouts */
-.readouts { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; }
+.readouts { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
 .ro { background: var(--bg); border-radius: 12px; padding: 10px 12px; min-width: 0; }
 .ro span { display: block; font-size: 15px; color: var(--muted); }
 .ro b { font-size: clamp(22px, 2vw, 28px); font-weight: 800; font-variant-numeric: tabular-nums; }
@@ -160,7 +160,7 @@ canvas { width: 100%; height: 100%; display: block; }
 .fault.layer.on .sw { background: var(--violet); }
 
 /* counts, runs and log */
-.counts { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 10px; margin-bottom: 18px; }
+.counts { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 10px; margin-bottom: 18px; }
 .count { background: var(--card); border: 1px solid var(--line); border-radius: 14px; padding: 12px 14px; box-shadow: var(--shadow); min-width: 0; }
 .count span { display: flex; align-items: center; gap: 8px; font-size: 15px; color: var(--muted); font-weight: 600; }
 .count span i { width: 10px; height: 10px; border-radius: 3px; flex: none; }
@@ -197,6 +197,7 @@ footer b { color: var(--ink); }
   .controls { grid-template-columns: minmax(180px, .6fr) minmax(0, 1.6fr); }
   .controls .faultcard { grid-column: 1 / -1; }
   .faults { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+  .counts { grid-template-columns: repeat(5, minmax(0, 1fr)); }
 }
 @media (max-width: 1120px) {
   .hero { grid-template-columns: minmax(0, 1fr); }
@@ -233,7 +234,7 @@ footer b { color: var(--ink); }
 
 <header class="top">
   <div class="brand">
-    <img class="logo" src="puncture-logo.png" alt="Puncture" width="163" height="48">
+    <a href="https://puncture-qnx.web.app/" title="Puncture's website"><img class="logo" src="puncture-logo.png" alt="Puncture" width="163" height="48"></a>
     <div>
       <h1>Rig simulator <span>browser preview</span></h1>
       <p>A needle that knows how deep it is: the rig and its physics, running in your browser.</p>
@@ -241,6 +242,7 @@ footer b { color: var(--ink); }
   </div>
   <div class="chips">
     <span class="chip idle" id="chipQnx"><span class="dot"></span><span id="chipQnxText">Stand-in guard starting</span></span>
+    <button class="chip" id="clockBtn" aria-pressed="false" title="Run the simulated clock at real time or three times faster"><svg class="i" viewBox="0 0 24 24" style="stroke:var(--accent)"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg><span id="clockText">Clock: real time</span></button>
     <span class="chip" id="chipMode"><svg class="i" viewBox="0 0 24 24" style="stroke:var(--teal)"><path d="M10 14a5 5 0 0 0 7 0l3-3a5 5 0 0 0-7-7l-1 1M14 10a5 5 0 0 0-7 0l-3 3a5 5 0 0 0 7 7l1-1"/></svg><span id="chipModeText">Browser preview: no QNX here</span></span>
   </div>
 </header>
@@ -251,7 +253,7 @@ footer b { color: var(--ink); }
     <h2 id="truthTitle">In this preview, a stand-in plays QNX's guard</h2>
     <div class="cols">
       <div>
-        <p>Everything on this page runs in your browser: the rig's physics, fitted to the real rig's force curves of 11 December (no force in air, a sharp contact, then a steady climb as the skin grips the needle and is dragged down with it, never a drop), and a small JavaScript stand-in for the guard. The stand-in finds the skin by touch and stops the needle 5 mm past that contact point, or earlier on the guard's other rules: the force ceiling (600), an obstruction (the force climbing faster than skin does) or the signal lost after contact. It sends the commands the guard sends (HOME, RESUME, SPEED and STOP) and sets the speed by a fixed rule in place of the AI planner. <b>QNX makes no decision on this page</b>, and every count here comes from the stand-in.</p>
+        <p>Everything on this page runs in your browser: the rig's physics, fitted to the real rig's force curves of 11 December (no force in air, a sharp contact, then a steady climb as the skin grips the needle and is dragged down with it, never a drop) and its geometry of 12 December (the skin about 47 mm below the needle's start), and a small JavaScript stand-in for the guard with the guard's own thresholds. The stand-in finds the skin by touch (the force 40 counts over its resting load) and stops the needle 5 mm past that contact point, or earlier on the guard's other rules: the force ceiling (600), an obstruction (the force climbing over 300 counts per mm, from 1 mm past contact), or the signal lost (under 15 counts for over 100 ms, from 2 mm past contact). If it feels no skin by 57 mm of travel, it stops there: no skin within reach. It sends the commands the guard sends (HOME, RESUME, SPEED and STOP) and sets the speed by a fixed rule in place of the AI planner. <b>QNX makes no decision on this page</b>, and every count here comes from the stand-in.</p>
       </div>
       <div>
         <p>In Puncture itself, QNX 8.0 runs in QEMU on your own machine and decides when the needle moves and when it stops. From the repository:</p>
@@ -347,7 +349,7 @@ scripts/qnx-deploy.sh run guardctl runs 5</pre>
           <line id="needle" x1="290" y1="0" x2="290" y2="0" stroke="#7d869c" stroke-width="3" stroke-linecap="round"/>
         </g>
         <path id="hub" d="" fill="#9fb0e8" stroke="#5c6fc0" stroke-width="1.5"/>
-        <rect id="barrel" x="277" y="0" width="26" height="106" rx="5" fill="url(#gBarrel)" stroke="#8d9bd3" stroke-width="1.5"/>
+        <rect id="barrel" x="277" y="0" width="26" height="70" rx="5" fill="url(#gBarrel)" stroke="#8d9bd3" stroke-width="1.5"/>
         <rect id="plunger" x="286" y="0" width="8" height="36" fill="#c9d1ef" stroke="#8d9bd3"/>
         <rect id="thumb" x="272" y="0" width="36" height="7" rx="3" fill="#aab6e6"/>
         <circle id="tie" cx="290" cy="0" r="5" fill="#1f2440"/>
@@ -365,9 +367,10 @@ scripts/qnx-deploy.sh run guardctl runs 5</pre>
       <text class="lbl" x="60" y="0" id="lblServo" text-anchor="start">servo</text>
       <text class="lbl" x="318" y="236" id="lblSkin">skin in a hoop</text>
       <text class="lbl" x="156" y="470" style="font-size:14px">force sensor</text>
-      <text class="lbl" id="lblPiezo" x="388" y="276" style="font-size:13px">piezo</text>
-      <line id="limitLine" x1="255" x2="325" y1="0" y2="0" stroke="#dc2626" stroke-width="1.5" stroke-dasharray="4 4" opacity=".7"/>
-      <text class="lbl" id="limitLbl" x="330" y="0" style="font-size:13px;fill:#b91c1c">travel limit</text>
+      <text class="lbl" id="lblPiezo" x="372" y="300" text-anchor="middle" style="font-size:13px">piezo</text>
+      <line id="limitLine" x1="255" x2="325" y1="0" y2="0" stroke="#d97706" stroke-width="1.5" stroke-dasharray="4 4" opacity=".8"/>
+      <text class="lbl" id="limitLbl" x="250" y="0" text-anchor="end" style="font-size:13px;fill:#92400e">reach 57 mm</text>
+      <text class="lbl" x="512" y="474" text-anchor="end" style="font-size:13px">drawn shorter above the skin</text>
     </svg>
     <div class="legend">
       <span><i style="background:#1f2440"></i>servo</span>
@@ -376,6 +379,8 @@ scripts/qnx-deploy.sh run guardctl runs 5</pre>
       <span><i style="background:#2b2f45"></i>force sensor</span>
       <span><i style="background:#d4a62a"></i>piezo</span>
       <span><i style="background:var(--teal)"></i>Uno: LED, stop button</span>
+      <span><i style="width:18px;height:3px;border-radius:2px;vertical-align:4px;background:repeating-linear-gradient(90deg,#16a34a 0 4px,transparent 4px 7px)"></i>target, 5 mm past contact</span>
+      <span><i style="width:18px;height:3px;border-radius:2px;vertical-align:4px;background:repeating-linear-gradient(90deg,#d97706 0 4px,transparent 4px 7px)"></i>guard's reach, 57 mm</span>
     </div>
     <div class="panel">
       <div class="ledrow"><div class="led" id="led"></div><div class="ledtext"><b id="ledState">WAITING TO START</b><span id="ledMeaning">blue: halted by the guard, or waiting to start</span></div></div>
@@ -403,8 +408,9 @@ scripts/qnx-deploy.sh run guardctl runs 5</pre>
         <h2><span class="tile t-teal"><svg class="i" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg></span>Now</h2>
         <div class="readouts">
           <div class="ro"><span>force</span><b id="roForce">0</b></div>
-          <div class="ro"><span>past first touch</span><b id="roDepth">-</b><small> mm</small></div>
           <div class="ro"><span>speed</span><b id="roSpeed">0</b><small> %</small></div>
+          <div class="ro"><span>below the start</span><b id="roTravel">0.0</b><small> mm</small></div>
+          <div class="ro"><span>past first touch</span><b id="roDepth">-</b><small> mm</small></div>
         </div>
         <div class="says">The guard's last command: <b id="lastCmd">none yet</b></div>
         <div class="says" id="linkLine"></div>
@@ -474,22 +480,24 @@ const ICON = {
   coin: '<ellipse cx="12" cy="15" rx="9" ry="3.5"/><path d="M3 15v-3c0-1.9 4-3.5 9-3.5s9 1.6 9 3.5v3M12 2v7"/>',
   clock: '<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>',
   up: '<path d="M12 19V5M5 12l7-7 7 7"/>',
+  down: '<path d="M12 3v13M6 10l6 6 6-6M4 21h16"/>',
 };
 const svgI = (name, color) => `<svg class="i" viewBox="0 0 24 24"${color ? ` style="stroke:${color}"` : ""}>${ICON[name]}</svg>`;
 
 const FAULTS = [
-  { id: "unplug", icon: "plug", label: "Unplug the force sensor", about: "The reading drops to 0. After contact the guard stops: signal lost. In free air it cannot tell, since the skin's resting load is 0 too." },
+  { id: "unplug", icon: "plug", label: "Unplug the force sensor", about: "The reading drops to 0. After contact the guard stops: signal lost. Before contact the guard never feels the skin, so it stops at 57 mm of travel: no skin within reach (56.9 mm on the real rig)." },
   { id: "pause", icon: "pause", label: "Stop the force samples", about: "The link stays up and the samples stop. The guard holds the needle until they come back." },
   { id: "silent", icon: "mute", label: "The guard goes silent", about: "No command line reaches the rig. Its cut-out halts the needle 150 ms after the last one." },
   { id: "noisy", icon: "wave", label: "Noisy USB link", about: "1 command line in 7 garbled, as measured on the Uno R3. The rig drops each one." },
 ];
-const SKIN_ICON = { practice: "layers", stiff: "tough", varied: "shuffle" };
+const SKIN_ICON = { practice: "layers", stiff: "tough", varied: "shuffle", reach: "down" };
 // What the stand-in guard stopped on, and the rig's own halts.
 const REASON = {
   target: { title: "Target depth reached", color: "green", icon: "target", short: "guard: target depth" },
   obstruction: { title: "Obstruction", color: "violet", icon: "coin", short: "guard: obstruction" },
   ceiling: { title: "Force ceiling", color: "red", icon: "gauge", short: "guard: force ceiling" },
   lost: { title: "Signal lost after contact", color: "amber", icon: "plug", short: "guard: signal lost" },
+  noskin: { title: "No skin within reach", color: "amber", icon: "ruler", short: "guard: no skin within reach" },
   timeout: { title: "Run too long", color: "amber", icon: "clock", short: "guard: too long" },
   nostart: { title: "The rig did not start", color: "red", icon: "octagon", short: "guard: rig did not start" },
 };
@@ -549,14 +557,21 @@ function ingest(frame) {
 // The rig: the physics of bridge/fake_rig.py (the skin as the rig measured it on 11 Dec 2026) with the skins, the hard layer,
 // the backstops, the LED and the LCD of sim/rig_sim.py, ported to JavaScript.
 // The guard: a stand-in for QNX's guard, ported from sim/qnx_standin.py. It is not Puncture's guard; QNX runs nowhere on this page.
-const CFG = { top_speed: 5.0, home_speed: 8.0, contact_mm: 4.0, drag_k: 175, drag_n: 0.37, step_mm: 0.3, jitter: 7, settle_mm: 0.8,
+// The rig's geometry is the real rig's of 12 Dec 2026: the skin's surface 47.2 mm below the needle's start at normal height
+// (46.8 to 47.6 in the counted runs), 45.0 on card and 40.4 on two layers of card; the sketch's 80 mm travel backstop.
+const CFG = { top_speed: 5.0, home_speed: 8.0, contact_mm: 47.2, heights_mm: [47.2, 45.0, 40.4], reach_skin_mm: 62.0,
+  drag_k: 175, drag_n: 0.37, step_mm: 0.3, jitter: 7, settle_mm: 0.8,
   layer_mm: 3.0, layer_k: 400, target_mm: 5.0, nogo_mm: 1.0, plate_mm: 27.0, plate_stiffness: 900, baseline: 0, noise: 1.0,
-  travel_limit_mm: 20.0, force_ceiling: 1000, guard_ceiling: 600, cutout_s: 0.150 };
+  travel_limit_mm: 80.0, force_ceiling: 1000, guard_ceiling: 600, cutout_s: 0.150 };
+// The guard's defaults (qnx/guard/rules.c, detector.c and guard.c), which the stand-in copies.
+const GUARD = { depth_mm: 5.0, ceiling: 600, obstruct_slope: 300, obstruct_window_mm: 0.5, obstruct_from_mm: 1.0,
+  lost_counts: 15, lost_ms: 100, lost_from_mm: 2.0, contact_delta: 40, smooth_n: 8, reach_mm: 57.0, run_s: 45, stale_s: 0.025, low_margin: 40 };
 const ST_LATCHED = 1, ST_CUTOUT = 2, ST_MOVING = 4, ST_BUTTON = 8, ST_AT_START = 16, ST_RISING = 32;
 const SKINS = {
-  practice: ["Practice skin", "3 mm silicone, as the rig measured it: a sharp contact, then the force climbs for as long as the needle moves"],
+  practice: ["Practice skin", "3 mm silicone at the rig's normal height, 47.2 mm below the start: a sharp contact, then the force climbs for as long as the needle moves"],
   stiff: ["Stiff skin", "climbs nearly twice as steeply: reaching the target takes nearly the guard's force ceiling"],
-  varied: ["Different each run", "practice skin with its height, stiffness and curve varied per run"],
+  varied: ["Different each run", "at one of the rig's three measured heights (40.4, 45.0 or 47.2 mm below the start), stiffness and curve varied per run"],
+  reach: ["Out of reach", "the hoop lowered so the skin sits 62 mm below the start, past the guard's 57 mm reach: the needle never touches it"],
 };
 const HALT_KINDS = [["STOP from the guard", "guard"], ["CUT-OUT", "cutout"], ["stop button", "button"], ["travel limit", "limit"], ["force ceiling", "ceiling"]];
 const haltKind = (why) => { for (const [p, k] of HALT_KINDS) if (why.startsWith(p)) return k; return "other"; };
@@ -568,7 +583,10 @@ const r2 = (x) => Math.round(x * 100) / 100;
 function makeSkin(kind, layer) {
   const s = { contact: CFG.contact_mm, k: CFG.drag_k, n: CFG.drag_n, layer: layer ? CFG.layer_mm : 0, kind };
   if (kind === "stiff") s.k = CFG.drag_k * 1.85;
-  else if (kind === "varied") Object.assign(s, { contact: CFG.contact_mm + uniform(-1, 1), k: CFG.drag_k * uniform(0.65, 1.4), n: uniform(0.30, 0.46) });
+  else if (kind === "varied") {
+    const h = CFG.heights_mm[Math.floor(Math.random() * CFG.heights_mm.length)];
+    Object.assign(s, { contact: h + uniform(-0.4, 0.4), k: CFG.drag_k * uniform(0.65, 1.4), n: uniform(0.30, 0.46) });
+  } else if (kind === "reach") s.contact = CFG.reach_skin_mm;
   return s;
 }
 
@@ -579,7 +597,7 @@ function makeSkin(kind, layer) {
 class Phantom {
   constructor(skin) {
     this.skin = skin; this.pos = 0; this.tip = 0; this.moved = false; this.touched = false; this.huntLeft = 0; this.bounceWait = 0; this.bounceLeft = 0;
-    this.peakForce = 0; this.unplugged = false; this.runOrdinal = null; this.markedContact = false; this.markedLayer = false; this.recorded = false;
+    this.peakForce = 0; this.unplugged = false; this.blind = false; this.runOrdinal = null; this.markedContact = false; this.markedLayer = false; this.recorded = false;
   }
   depth() { return this.tip - this.skin.contact; }
   step(dt, speed, rising) {
@@ -591,7 +609,8 @@ class Phantom {
         const d = this.depth();
         if (d > 0 && d < CFG.settle_mm && Math.random() < 0.7) this.bounceWait = 1 + Math.floor(Math.random() * 10);
       }
-      if (this.depth() > 0) this.touched = true;
+      // blind: the sensor was unplugged when the tip met the skin, so the guard could not feel it
+      if (this.depth() > 0 && !this.touched) { this.touched = true; this.blind = this.unplugged; }
     }
     return this.reading(dt);
   }
@@ -645,13 +664,14 @@ class Rig {
     const ph = this.ph, d = ph.depth(), touched = d > 0, layer = ph.skin.layer || 0;
     this.haltKind = kind;
     this.add("halt_" + kind);
-    const missed = touched && d > CFG.target_mm + CFG.nogo_mm;
+    // A tip past the no-go depth is a missed stop, unless the sensor was unplugged when it met the skin (the guard could not feel it).
+    const missed = touched && d > CFG.target_mm + CFG.nogo_mm && !ph.blind;
     if (missed && moving) this.add("missed");
     const reason = kind === "guard" ? this.guardReason : null;
     if (reason) this.add("guard_" + reason);
     this.guardReason = null;
     this.lastHalt = { kind, why, reason, run: ph.runOrdinal, pos: r3(ph.tip), moving, touched, depth: touched ? r3(d) : null,
-      past_target: touched ? r3(d - CFG.target_mm) : null, missed, layer: layer || null,
+      past_target: touched ? r3(d - CFG.target_mm) : null, missed, blind: ph.blind, travel: r2(ph.tip), layer: layer || null,
       into_layer: layer && d > layer ? r3(d - layer) : null, skin: ph.skin.kind, t: r3(this.t) };
     this.mark("halt", { halt: kind, moving, reason });
   }
@@ -697,7 +717,7 @@ class Rig {
     const moved = ph.runOrdinal;
     const same = this.lastHalt !== null && moved !== null && this.lastHalt.run === moved;
     return { moved, skin: ph.skin.kind, layer: layer || null, depth: touched ? d : null, past_target: touched ? d - CFG.target_mm : null,
-      missed: touched && d > CFG.target_mm + CFG.nogo_mm, into_layer: touched && layer && d > layer ? d - layer : null,
+      missed: touched && d > CFG.target_mm + CFG.nogo_mm && !ph.blind, blind: ph.blind, travel: ph.tip, into_layer: touched && layer && d > layer ? d - layer : null,
       halted_by: this.haltedBy, kind: same ? this.lastHalt.kind : null, reason: same ? this.lastHalt.reason : null, peak: ph.peakForce };
   }
   describeSkin(s) {
@@ -743,16 +763,18 @@ class Rig {
     const [force, piezo] = ph.step(dt, this.latched ? 0 : this.speed, this.latched && this.homing);
     ph.peakForce = Math.max(ph.peakForce, force);
     const d = ph.depth();
-    if (was <= 0 && d > 0 && !this.homing) this.log("CONTACT: the tip touches the skin");
+    if (was <= 0 && d > 0 && !this.homing) this.log(ph.unplugged ? "CONTACT: the tip touches the skin, with the force sensor unplugged" : "CONTACT: the tip touches the skin");
     if (layer && was <= layer && d > layer && !this.homing) this.log(`HARD LAYER: the tip meets it, ${layer.toFixed(1)} mm past first touch`);
-    if (was <= nogo && d > nogo) this.log(`MISSED STOP: the tip passed the no-go depth (${nogo.toFixed(1)} mm past first touch)`);
+    if (was <= nogo && d > nogo && !this.homing) this.log(ph.blind
+      ? `the tip is past the no-go depth (${nogo.toFixed(1)} mm past first touch) with the force sensor unplugged: the guard cannot feel the skin`
+      : `MISSED STOP: the tip passed the no-go depth (${nogo.toFixed(1)} mm past first touch)`);
     this.t += dt;
     if (!this.latched && this.speed > 0) {
       if (!this.runStarted) { this.runStarted = true; this.add("runs"); ph.runOrdinal = this.counts.runs; }
       if (force > CFG.force_ceiling) this.halt("force ceiling");
       else if (ph.pos >= CFG.travel_limit_mm) { ph.pos = ph.tip = CFG.travel_limit_mm; this.halt("travel limit"); }
     }
-    if (!ph.markedContact && d > 0 && !this.homing) { ph.markedContact = true; this.mark("contact"); }
+    if (!ph.markedContact && d > 0 && !this.homing) { ph.markedContact = true; this.mark("contact", { blind: ph.blind }); }
     if (layer && !ph.markedLayer && d > layer && !this.homing) { ph.markedLayer = true; this.add("layer_hits"); this.mark("layer"); }
     if (this.homing && ph.pos <= 0) this.newRun();
     const bits = this.stateBits();
@@ -807,18 +829,20 @@ class Rig {
       guard: { lines_per_s: this.cmdTimes.length, last_cmd: this.lastCmd },
       limits: { travel_limit_mm: CFG.travel_limit_mm, force_ceiling: CFG.force_ceiling, guard_ceiling: CFG.guard_ceiling,
         target_mm: CFG.target_mm, nogo_mm: CFG.nogo_mm, contact_mm: this.ph.skin.contact, plate_mm: CFG.plate_mm,
-        cutout_ms: Math.round(CFG.cutout_s * 1000) },
+        cutout_ms: Math.round(CFG.cutout_s * 1000), reach_mm: GUARD.reach_mm, run_s: GUARD.run_s },
       history: history.map((r) => ({ run: r.moved, skin: r.skin, layer: r.layer, depth: r.depth === null ? null : r2(r.depth),
         halted_by: r.halted_by, kind: r.kind, reason: r.reason, past_target: r.past_target === null ? null : r3(r.past_target),
-        into_layer: r.into_layer === null ? null : r2(r.into_layer), missed: r.missed, peak: r.peak })),
+        into_layer: r.into_layer === null ? null : r2(r.into_layer), missed: r.missed, blind: r.blind, travel: r2(r.travel), peak: r.peak })),
     };
   }
 }
 
-// The stop rules of qnx/guard/rules.c, as sim/qnx_standin.py copies them (the give, off there by default, is left out). Counts are raw
-// readings through the 1 kOhm divider. Contact: the force, smoothed over 8 samples, clears the resting load by 40. From contact on, whichever
-// comes first: the target depth (5 mm past contact); the force ceiling (600, before contact too); an obstruction (the running peak of the
-// force rising more than 300 counts per mm over 0.5 mm of travel, from 1 mm past contact); the signal lost (under 15 counts for over 100 ms, from 2 mm past contact).
+// The stop rules of qnx/guard/rules.c with the guard's defaults (GUARD above), as sim/qnx_standin.py copies them (the give, off there
+// by default, is left out). Counts are raw readings through the 1 kOhm divider. Contact: the force, smoothed over 8 samples, clears the
+// resting load by 40. From contact on, whichever comes first: the target depth (5 mm past contact); the force ceiling (600, before contact
+// too); an obstruction (the running peak of the force rising more than 300 counts per mm over 0.5 mm of travel, from 1 mm past contact);
+// the signal lost (under 15 counts for over 100 ms, from 2 mm past contact). Before contact: no skin within reach, no contact by 57 mm of
+// travel since the run began. At rest the sensor reads 0, so an unplugged sensor looks like free air; this rule stops that needle.
 class Rules {
   constructor(baseline) {
     this.baseline = baseline; this.ring = []; this.smoothed = baseline; this.touching = false; this.contactTravel = 0; this.press = 0;
@@ -834,41 +858,50 @@ class Rules {
     }
     return after ? after[1] : this.env;
   }
-  // One sample with the travel since the run began; returns what it revealed: "contact", "target", "ceiling", "obstruction", "lost".
+  // The depth checks alone (rules_travel in rules.c), for travel that has moved on since the last sample: the target depth after
+  // contact, no skin within reach before it.
+  travel(travel) {
+    if (!this.touching) return travel > GUARD.reach_mm && this.once("noskin") ? ["noskin"] : [];
+    this.press = Math.max(0, travel - this.contactTravel);
+    return this.press >= GUARD.depth_mm && this.once("target") ? ["target"] : [];
+  }
+  // One sample with the travel since the run began; returns what it revealed: "contact", "target", "ceiling", "obstruction", "lost", "noskin".
   feed(ms, f, travel) {
     const out = [];
-    this.ring.push(f); if (this.ring.length > 8) this.ring.shift();
+    this.ring.push(f); if (this.ring.length > GUARD.smooth_n) this.ring.shift();
     const s = this.ring.reduce((a, b) => a + b, 0) / this.ring.length;
     this.smoothed = s;
-    if (f >= CFG.guard_ceiling && this.once("ceiling")) out.push("ceiling");
+    if (f >= GUARD.ceiling && this.once("ceiling")) out.push("ceiling");
     if (!this.touching) {
-      if (s < this.baseline + 40) return out;
+      if (s < this.baseline + GUARD.contact_delta) return out.concat(this.travel(travel));
       this.touching = true; this.contactTravel = travel; this.env = s; out.push("contact");
     }
-    this.press = Math.max(0, travel - this.contactTravel);
-    if (this.press >= CFG.target_mm && this.once("target")) out.push("target");
+    out.push(...this.travel(travel));
     this.env = Math.max(this.env, s);
     const last = this.hist[this.hist.length - 1];
     if (last && this.press < last[0] + 0.01) last[1] = this.env;
     else { this.hist.push([this.press, this.env]); if (this.hist.length > 256) this.hist.shift(); }
-    if (this.press >= 1.0 + 0.5) {
-      this.slope = (this.env - this.envAt(this.press - 0.5)) / 0.5;
-      if (this.slope > 300 && this.once("obstruction")) out.push("obstruction");
+    const w = GUARD.obstruct_window_mm;
+    if (this.press >= GUARD.obstruct_from_mm + w) {
+      this.slope = (this.env - this.envAt(this.press - w)) / w;
+      if (this.slope > GUARD.obstruct_slope && this.once("obstruction")) out.push("obstruction");
     }
-    if (this.press >= 2.0 && f < this.baseline + 15) {
+    if (this.press >= GUARD.lost_from_mm && f < this.baseline + GUARD.lost_counts) {
       if (this.lowSince === null) this.lowSince = ms;
-      if (ms - this.lowSince > 100 && this.once("lost")) out.push("lost");
+      if (ms - this.lowSince > GUARD.lost_ms && this.once("lost")) out.push("lost");
     } else this.lowSince = null;
     return out;
   }
 }
 
-const REASON_TEXT = { lost: "signal lost after contact", ceiling: "force ceiling", obstruction: "obstruction", target: "target depth reached",
-  timeout: "run too long", nostart: "the rig did not start" };
+const REASON_TEXT = { lost: "signal lost after contact", ceiling: "force ceiling", obstruction: "obstruction", noskin: "no skin within reach",
+  target: "target depth reached", timeout: "run too long", nostart: "the rig did not start" };
+// When two stops arrive together, the guard's order (guard.c): signal lost, ceiling, obstruction, no skin within reach, target depth.
+const STOP_ORDER = ["lost", "ceiling", "obstruction", "noskin", "target"];
 
 // The stand-in for QNX's guard (sim/qnx_standin.py): HOME, RESUME, a speed by a fixed rule in place of the AI planner (80% in air,
 // 40% after contact, down to 10% over the last 1.2 mm before the target), a hold on stale or low force, and STOP on the rules above,
-// 20 s, or the rig halting itself.
+// a run longer than 45 s, or the rig halting itself.
 class StandInGuard {
   constructor(rig) {
     this.rig = rig; this.latched = true; this.speed = 0; this.lastSend = -1;
@@ -919,15 +952,15 @@ class StandInGuard {
     let haltState = null, result = null;
     for (const [ms, f, st] of fresh) {
       for (const ev of rules.feed(ms, f, this.travel)) {
-        if (ev === "contact") this.say(`contact at force ${rules.smoothed.toFixed(0)} (resting ${this.base.toFixed(0)}): depth counts from here`);
+        if (ev === "contact") this.say(`contact at force ${rules.smoothed.toFixed(0)} (resting ${this.base.toFixed(0)}), ${this.travel.toFixed(1)} mm below the start: depth counts from here`);
         else stops.push(ev);
       }
-      this.low = this.base > 40 && f < this.base - 40 ? this.low + 1 : 0;
+      this.low = this.base > GUARD.low_margin && f < this.base - GUARD.low_margin ? this.low + 1 : 0;
       if (!(st & ST_LATCHED)) this.runningSeen = true;
       else if (this.runningSeen && haltState === null) haltState = st;
     }
-    if (rules.touching && this.travel - rules.contactTravel >= CFG.target_mm && rules.once("target")) { rules.press = this.travel - rules.contactTravel; stops.push("target"); }
-    const stale = this.latest === null || t - this.latest.t > 0.025;
+    stops.push(...rules.travel(this.travel));   // the travel has moved on since the last sample
+    const stale = this.latest === null || t - this.latest.t > GUARD.stale_s;
     const st = this.latest ? this.latest.st : 0;
     if (!this.runningSeen && (st & ST_LATCHED) && !stale && t - this.tResume > 0.1) {
       // The RESUME was lost on the way, or the rig's stop button holds it.
@@ -937,9 +970,8 @@ class StandInGuard {
       this.say(`the rig halted the needle itself (${haltState & ST_CUTOUT ? "cut-out" : haltState & ST_BUTTON ? "stop button" : "latched"}); run over`);
       this.phase = "gap"; this.until = t + 2.0; return;
     } else if (stops.length) {
-      const order = ["lost", "ceiling", "obstruction", "target"];
-      result = stops.reduce((a, b) => (order.indexOf(a) <= order.indexOf(b) ? a : b));
-    } else if (t - this.tStart > 20) result = "timeout";
+      result = stops.reduce((a, b) => (STOP_ORDER.indexOf(a) <= STOP_ORDER.indexOf(b) ? a : b));
+    } else if (t - this.tStart > GUARD.run_s) result = "timeout";
     else if (stale || this.low >= 3) {
       if (!this.held) { this.holds++; this.say("HOLD: " + (stale ? "force data stale" : "force below the resting load")); }
       this.held = true;
@@ -949,7 +981,7 @@ class StandInGuard {
       this.held = false;
       let want = 80;
       if (rules.touching) {
-        const left = CFG.target_mm - rules.press;
+        const left = GUARD.depth_mm - rules.press;
         want = left >= 1.2 ? 40 : left <= 0.4 ? 10 : 10 + Math.round(30 * (left - 0.4) / 0.8);
       }
       if (want !== this.speed) this.send("SPEED", want);
@@ -959,25 +991,25 @@ class StandInGuard {
       this.send("STOP");
       this.say(`STOP: ${REASON_TEXT[result]}. Run ${this.runs}: ` + (rules.touching
         ? `${rules.press.toFixed(2)} mm past contact, force ${rules.smoothed.toFixed(0)}, slope ${rules.slope.toFixed(0)} counts/mm`
-        : "no contact") + `, ${this.holds} hold(s)`);
+        : `no contact, ${this.travel.toFixed(1)} mm of travel`) + `, ${this.holds} hold(s)`);
       this.phase = "gap"; this.until = t + 2.0;
     }
   }
 }
 
 const rig = new Rig(), guard = new StandInGuard(rig);
-let lastForce = 0, simLast = 0, simAcc = 0;
+let lastForce = 0, simLast = 0, simAcc = 0, clockRate = 1;
 function flush() {
   const frame = { samples: rig.outSamples, marks: rig.outMarks, log: rig.outLog, state: rig.snapshot(lastForce) };
   rig.outSamples = []; rig.outMarks = []; rig.outLog = [];
   ingest(frame);
 }
 // Run the rig and the stand-in one millisecond at a time, as many as have passed on the clock (at most 250 per call,
-// so a hidden tab slows down rather than jumping).
+// so a hidden tab slows down rather than jumping). clockRate 3 runs the simulated clock three times faster than the wall clock.
 function pump() {
   const now = performance.now();
   if (!simLast) simLast = now;
-  simAcc += now - simLast; simLast = now;
+  simAcc += (now - simLast) * clockRate; simLast = now;
   let steps = Math.floor(simAcc);
   simAcc -= steps;
   if (steps > 250) steps = 250;
@@ -1001,6 +1033,12 @@ function pressStop() {
 $("stopBtn").addEventListener("click", pressStop);
 $("svgbtn").addEventListener("click", pressStop);
 $("layerBtn").addEventListener("click", () => control(() => rig.setLayer($("layerBtn").getAttribute("aria-pressed") !== "true")));
+$("clockBtn").addEventListener("click", () => {
+  clockRate = clockRate === 1 ? 3 : 1;
+  $("clockBtn").setAttribute("aria-pressed", String(clockRate !== 1));
+  $("clockText").textContent = clockRate === 1 ? "Clock: real time" : "Clock: 3x faster";
+  toast(clockRate === 1 ? "The simulated clock runs at real time" : "The simulated clock runs three times faster; every time on the page is simulated time");
+});
 
 function buildControls(st) {
   const box = $("skins");
@@ -1063,6 +1101,7 @@ function renderState() {
   // readouts
   $("roForce").textContent = st.force;
   $("roDepth").textContent = st.depth == null ? "-" : fmt(st.depth, 2);
+  $("roTravel").textContent = fmt(st.pos, 1);
   $("roSpeed").textContent = st.speed;
   $("lastCmd").textContent = q.last_cmd || "none yet";
 
@@ -1097,7 +1136,9 @@ function renderWhy(st) {
   if (!st.latched) {
     kind = st.speed > 0 ? { color: "green", icon: "play" } : { color: "amber", icon: "pausehold" };
     title = st.speed > 0 ? "Running: no stop yet" : "Held by the guard";
-    text = st.speed > 0 ? `The stand-in guard is driving the needle at ${st.speed}%. It stops it ${fmt(lim.target_mm, 0)} mm past contact, or earlier on its force ceiling, an obstruction or a lost signal.`
+    text = st.speed > 0 ? (st.depth == null
+        ? `The stand-in guard is driving the needle at ${st.speed}% through the air, ${fmt(st.pos, 1)} mm below the start. It finds the skin by touch; if it feels none by ${fmt(lim.reach_mm, 0)} mm of travel, it stops: no skin within reach.`
+        : `The stand-in guard is driving the needle at ${st.speed}%. It stops it ${fmt(lim.target_mm, 0)} mm past contact, or earlier on its force ceiling, an obstruction or a lost signal.`)
       : "The guard has the needle still at speed 0. It holds while a fault lasts and advances when it clears.";
     if (h) meta = `Last stop: ${(h.reason ? REASON[h.reason] : KIND[h.kind] || KIND.other).short}, run ${h.run}`;
   } else if (st.rising) {
@@ -1113,12 +1154,15 @@ function renderWhy(st) {
     kind = k; title = k.title;
     const where = h.touched ? `The tip is ${fmt(h.depth, 2)} mm past first touch (${sign(h.past_target)} mm from the target).` : "The tip had not reached the skin.";
     if (h.kind === "guard") {
-      if (!h.moving) text = "The stand-in guard sent STOP while the needle was still.";
+      if (h.reason === "timeout") text = `The run went on for ${lim.run_s} s without another stop` + (h.moving ? "." : ", with the needle held still while the fault lasted.");
+      else if (!h.moving) text = "The stand-in guard sent STOP while the needle was still.";
       else if (h.reason === "target") text = `The guard stopped the needle ${fmt(lim.target_mm, 0)} mm past the point where it touched the skin: the normal end of a run. ${where}`;
       else if (h.reason === "obstruction") text = `The force climbed faster than skin does: its peak rose more than 300 counts per mm over the last 0.5 mm. ${h.into_layer != null ? `The tip is ${fmt(h.into_layer, 2)} mm into the hard layer.` : where}`;
-      else if (h.reason === "ceiling") text = `A reading reached the guard's force ceiling of ${lim.guard_ceiling} counts before the target. ${where}`;
-      else if (h.reason === "lost") text = `After contact the reading stayed under 15 counts for more than 100 ms: the needle has come out, or the sensor has failed. ${where}`;
-      else if (h.reason === "timeout") text = "The run went on for 20 s without another stop.";
+      else if (h.reason === "ceiling") text = `A reading reached the guard's force ceiling of ${lim.guard_ceiling} counts. ${where}`;
+      else if (h.reason === "lost") text = `From 2 mm past contact the reading stayed under 15 counts for more than 100 ms: the needle has come out, or the sensor has failed. ${where}`;
+      else if (h.reason === "noskin") text = `The guard felt no skin by ${fmt(lim.reach_mm, 0)} mm of travel and stopped the needle ${fmt(h.travel, 1)} mm below its start. `
+        + (h.blind ? `The force sensor was unplugged, so the guard could not feel the skin: the tip is ${fmt(h.depth, 1)} mm past where its surface was. On the real rig, an unplugged sensor stopped the needle this way at 56.9 mm, 2 of 2.`
+          : h.touched ? where : "The tip never reached the skin.");
       else if (h.reason === "nostart") text = "The rig stayed latched after five RESUMEs, or its stop button held it.";
       else text = `The stand-in guard sent STOP. ${where}`;
       if (h.missed) text += ` That is past the no-go depth, ${fmt(lim.target_mm + lim.nogo_mm, 0)} mm past first touch: a missed stop.`;
@@ -1127,7 +1171,7 @@ function renderWhy(st) {
     else if (h.kind === "limit") text = `The needle reached ${fmt(lim.travel_limit_mm, 0)} mm, the rig's own travel backstop.`;
     else if (h.kind === "ceiling") text = `The force passed ${lim.force_ceiling} counts, the rig's own backstop behind the guard's ceiling of ${lim.guard_ceiling}.`;
     else text = h.why;
-    meta = `Run ${h.run} · ` + (h.touched ? `${fmt(h.depth, 2)} mm past first touch` : "no contact") + (h.layer ? " · hard layer in" : "");
+    meta = `Run ${h.run} · ` + (h.touched ? `${fmt(h.depth, 2)} mm past first touch` : `no contact, ${fmt(h.travel, 1)} mm of travel`) + (h.layer ? " · hard layer in" : "") + (h.blind ? " · sensor unplugged" : "");
     if (h.missed) meta += " · missed stop";
   }
   const big = $("whyBig");
@@ -1143,7 +1187,8 @@ function renderCounts(st) {
   const c = st.counts;
   const items = [
     ["Runs", c.runs, "var(--blue)"], ["At the target depth", c.guard_target, "var(--green)"], ["Obstruction", c.guard_obstruction, "var(--violet)"],
-    ["Guard's force ceiling", c.guard_ceiling, "var(--red)"], ["Signal lost", c.guard_lost, "var(--amber)"], ["Missed stops", c.missed, "var(--red)"],
+    ["Guard's force ceiling", c.guard_ceiling, "var(--red)"], ["Signal lost", c.guard_lost, "var(--amber)"], ["No skin within reach", c.guard_noskin, "var(--amber)"],
+    ["Run too long", c.guard_timeout, "var(--amber)"], ["Missed stops", c.missed, "var(--red)"],
     ["Cut-outs", c.halt_cutout, "var(--red)"], ["Stop button", c.halt_button, "var(--red)"], ["Travel limit", c.halt_limit, "var(--red)"],
     ["Rig's force ceiling", c.halt_ceiling, "var(--red)"], ["Lines garbled", c.garbled, "var(--amber)"], ["Lines lost to silence", c.silenced, "var(--amber)"],
   ];
@@ -1158,11 +1203,12 @@ function renderCounts(st) {
 }
 
 function renderRuns(st) {
-  const SK = { practice: "practice", stiff: "stiff", varied: "varied" };
+  const SK = { practice: "practice", stiff: "stiff", varied: "varied", reach: "out of reach" };
   const rows = st.history.slice().reverse().map((r) => {
     const by = r.reason ? REASON[r.reason].short : r.kind ? (KIND[r.kind] || KIND.other).short : (r.halted_by ? r.halted_by : "running");
     const skin = (SK[r.skin] || r.skin) + (r.layer ? " + hard layer" : "");
-    const depth = r.depth == null ? "no contact" : `${fmt(r.depth, 2)} mm` + (r.into_layer != null ? ` (${fmt(r.into_layer, 2)} into the layer)` : "");
+    const depth = r.depth == null ? `no contact (${fmt(r.travel, 1)} mm of travel)` : `${fmt(r.depth, 2)} mm` + (r.into_layer != null ? ` (${fmt(r.into_layer, 2)} into the layer)` : "")
+      + (r.blind ? " (sensor unplugged)" : "");
     const off = r.past_target == null ? "-" : `${r.past_target >= 0 ? "+" : ""}${fmt(r.past_target, 2)} mm`;
     return `<tr><td>${r.run}</td><td>${skin}</td><td>${by}</td><td>${depth}</td><td class="${r.missed ? "miss" : ""}">${off}${r.missed ? " (missed)" : ""}</td></tr>`;
   });
@@ -1187,7 +1233,12 @@ function addLog(items) {
 }
 
 // ---- the drawing ----
-const G = { k: 6.5, tip0: 236, nx: 290, sx: 96, needleLen: 64 };
+// The drawing is to scale near the skin (G.k px per mm) and drawn shorter in the air above it (G.ka px per mm), with a smooth
+// change between the two around G.A mm below the start, so the 47 mm approach fits the picture.
+const G = { k: 4.5, ka: 1.4, A: 38, s: 2.5, tip0: 170, nx: 290, sx: 96, needleLen: 48, barrel: 70 };
+const softplus = (x) => (x > 30 ? x : Math.log1p(Math.exp(x)));
+const YMM0 = (G.k - G.ka) * G.s * softplus(-G.A / G.s);
+const YMM = (mm) => G.tip0 + G.ka * mm + (G.k - G.ka) * G.s * softplus((mm - G.A) / G.s) - YMM0;
 let lastSvgKey = "";
 function renderRig() {
   if (!state) return;
@@ -1196,8 +1247,8 @@ function renderRig() {
   const tent = n ? S.tent[n - 1] : 0;
   const force = n ? S.f[n - 1] : state.force;
   const lim = state.limits;
-  const skinY = G.tip0 + lim.contact_mm * G.k;
-  const tipY = G.tip0 + pos * G.k;
+  const skinY = YMM(lim.contact_mm);
+  const tipY = YMM(pos);
   const layerMm = state.layer.current;
   const key = [pos, tent, force, state.led, skinY, state.faults.unplug, layerMm].join(",");
   if (key === lastSvgKey) return;
@@ -1209,23 +1260,23 @@ function renderRig() {
   $("rimBack").setAttribute("cy", skinY);
   $("rimFront").setAttribute("d", `M${cx - rx - 4} ${skinY} A${rx + 4} ${ry + 2} 0 0 0 ${cx + rx + 4} ${skinY}`);
   $("clipAbove").setAttribute("height", skinY);
-  const dip = skinY + tent * G.k;
+  const dip = YMM(lim.contact_mm + tent);
   $("tent").setAttribute("d", tent > 0.01
     ? `M${cx - rx + 6} ${skinY} C${cx - 58} ${skinY + 2} ${cx - 22} ${dip} ${cx} ${dip} C${cx + 22} ${dip} ${cx + 58} ${skinY + 2} ${cx + rx - 6} ${skinY} Z`
     : "");
   $("hole").setAttribute("opacity", 0);
   $("piezo").setAttribute("cy", skinY + 10);
-  $("lblPiezo").setAttribute("y", skinY + 14);
+  $("lblPiezo").setAttribute("y", skinY + 38);
   $("lblSkin").setAttribute("y", skinY - 22);
   // the target depth past the skin's surface, and the hard layer under the skin
-  const targetY = skinY + lim.target_mm * G.k;
+  const targetY = YMM(lim.contact_mm + lim.target_mm);
   for (const id of ["targetLine", "targetLbl"]) $(id).setAttribute("opacity", 0.9);
   $("targetLine").setAttribute("y1", targetY); $("targetLine").setAttribute("y2", targetY);
   $("targetLbl").setAttribute("y", targetY + 4);
   $("targetLbl").textContent = `target ${fmt(lim.target_mm, 0)} mm`;
   $("coin").setAttribute("opacity", layerMm ? 1 : 0);
   if (layerMm) {
-    const cy = skinY + layerMm * G.k + 7;   // under the skin, which the needle drags down onto it
+    const cy = YMM(lim.contact_mm + layerMm) + 7;   // under the skin, which the needle drags down onto it
     $("coinBody").setAttribute("cy", cy); $("coinLbl").setAttribute("y", cy + 4);
   }
   // legs reach up to the hoop
@@ -1240,14 +1291,14 @@ function renderRig() {
   $("needleUnder").setAttribute("y1", Math.max(hubY, skinY)); $("needleUnder").setAttribute("y2", tipY);
   $("needleUnder").setAttribute("opacity", tipY > skinY ? 0.4 : 0);
   $("hub").setAttribute("d", `M${G.nx - 7} ${hubY - 10} H${G.nx + 7} L${G.nx + 3} ${hubY} H${G.nx - 3} Z`);
-  const barrelTop = hubY - 10 - 106;
+  const barrelTop = hubY - 10 - G.barrel;
   $("barrel").setAttribute("y", barrelTop);
   $("plunger").setAttribute("y", barrelTop - 34);
   $("thumb").setAttribute("y", barrelTop - 40);
 
   // the servo arm: from the shaft, level with the skin, to the syringe
   const sy = skinY;
-  const attachY = barrelTop + 24;
+  const attachY = barrelTop + 20;
   const ang = Math.atan2(sy - attachY, G.nx - G.sx);
   const len = (G.nx - G.sx) / Math.cos(ang) + 22;
   const ex = G.sx + Math.cos(ang) * len, ey = sy - Math.sin(ang) * len;
@@ -1260,10 +1311,11 @@ function renderRig() {
   $("lblServo").setAttribute("y", sy - 30);
   $("tie").setAttribute("cy", attachY);
 
-  // travel limit marker
-  const limY = G.tip0 + lim.travel_limit_mm * G.k;
+  // the guard's reach: no contact by this much travel and it stops (the rig's own travel backstop, 80 mm, is below the drawing)
+  const limY = YMM(lim.reach_mm);
   $("limitLine").setAttribute("y1", limY); $("limitLine").setAttribute("y2", limY);
   $("limitLbl").setAttribute("y", limY + 4);
+  $("limitLbl").textContent = `reach ${fmt(lim.reach_mm, 0)} mm`;
 
   // force sensor: brighter with more force
   const unplugged = state.faults.unplug;
@@ -1399,7 +1451,7 @@ function drawChart() {
     labels.push({ x, text, color });
   };
   const STOPC = { green: "#16a34a", violet: "#7c3aed", red: "#dc2626", amber: "#d97706", blue: "#2f6bea" };
-  if (win.contact) vline(win.contact.t, "#9aa0bb", "contact: depth counts from here", [4, 4]);
+  if (win.contact) vline(win.contact.t, "#9aa0bb", win.contact.blind ? "tip meets the skin, sensor unplugged" : "contact: depth counts from here", [4, 4]);
   if (win.layer) vline(win.layer.t, "#7c3aed", "hard layer", [2, 3]);
   if (win.halt) {
     const k = win.halt.halt, r = win.halt.reason;

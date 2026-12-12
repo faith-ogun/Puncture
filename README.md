@@ -18,7 +18,10 @@
   <b>Robotics &amp; Medical</b>&nbsp;·&nbsp;QNX Global Hackathon 2026&nbsp;·&nbsp;<b>Demonstration model, not for clinical use.</b>
 </p>
 <p align="center">
-  <b>Video:</b> <i>TODO: video link</i>&nbsp;·&nbsp;<b>Licence:</b> <a href="LICENSE">MIT</a>
+  <b>Website:</b> <a href="https://puncture-qnx.web.app">puncture-qnx.web.app</a>&nbsp;·&nbsp;<b>Video:</b> <i>TODO: video link</i>&nbsp;·&nbsp;<b>Licence:</b> <a href="LICENSE">MIT</a>
+</p>
+<p align="center">
+  <b>Try it:</b> the <a href="https://puncture-qnx.web.app/simulator/">rig simulator</a> runs in your browser, with a JavaScript stand-in for the guard and the guard's own thresholds.
 </p>
 
 <p align="center">
@@ -27,6 +30,7 @@
 </p>
 
 <p align="center">
+  <a href="https://puncture-qnx.web.app"><img src="https://img.shields.io/badge/website-puncture--qnx.web.app-0045BB" alt="Website: puncture-qnx.web.app"></a>
   <img src="https://img.shields.io/badge/QNX-8.0_on_QEMU_aarch64-0045BB" alt="QNX 8.0 running on QEMU, aarch64">
   <img src="https://img.shields.io/badge/depth_runs-15%2F15_at_5.00_mm-2ea043" alt="15 of 15 depth runs stopped 5.00 mm past contact">
   <img src="https://img.shields.io/badge/fault_tests-13%2F13_passed-2ea043" alt="13 of 13 fault tests passed: 12 fault runs stopped or held the needle, and the kernel refused the AI's access">
@@ -170,7 +174,13 @@ scripts/qnx-deploy.sh run guardctl runs 5
 python3 sim/rig_sim.py --open                       # the simulator: http://127.0.0.1:8600
 ```
 
-`sim/rig_sim.py` starts its own bridge, so stop `bridge/bridge.py` first. `sim/preview/index.html` opens in any browser, with a JavaScript stand-in for the guard that the page names as such.
+`sim/rig_sim.py` starts its own bridge, so stop `bridge/bridge.py` first. `sim/preview/index.html` opens in any browser, with a JavaScript stand-in for the guard that the page names as such; it is live at [puncture-qnx.web.app/simulator](https://puncture-qnx.web.app/simulator/).
+
+**The website.** `site/build.sh` assembles `site/public/` from `site/`, `sim/preview/` and the logo and GIF in `assets/`; Firebase Hosting serves it at [puncture-qnx.web.app](https://puncture-qnx.web.app). To deploy (the build runs first):
+
+```bash
+firebase deploy --only hosting --project puncture-qnx
+```
 
 ## The journey
 
@@ -201,6 +211,7 @@ bridge/            the Mac's bridge, fake rig, rig set-up, Uno check, live scree
 arduino/           the Uno sketch: servo, sensors, LED, LCD, 150 ms cut-out
 ai/                trains the planner from the guard's traces; the model file
 sim/               the on-screen rig simulator and a browser-only preview
+site/              the website: landing page, its images, codelab companion, build script
 assets/            logo and README images
 ```
 

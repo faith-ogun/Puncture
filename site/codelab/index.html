@@ -1,0 +1,384 @@
+<!DOCTYPE html>
+<html lang="en-GB">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Dead man's switch companion</title>
+<meta name="claude:search" content="A companion page for a QNX 8.0 codelab about a device driver that stops a motor when the program writing to it fails. An animated force curve shows a simulated needle touching practice skin and the force climbing as it goes deeper, and which safety layer stops it in each failure. A step tracker and video chapter list sit below it.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Figtree:wght@400;500;600;800&family=JetBrains+Mono:wght@400;600&display=swap" rel="stylesheet">
+<style>
+/*
+VOICE   a lab bench notebook: calm, exact, every label a real line the reader will see
+IDEA    a chart recorder strip from a needle insertion test rig
+PICTURE the force trace drawn live as the needle advances, beside a side view of needle and skin
+COLOUR  white ground, Puncture's logo blue #0045BB for QNX's driver, orange for the rig's cut-out, teal for the guard, grey for a timer
+TYPE    Figtree 800 headings, Figtree 17px body, JetBrains Mono for lines the programs print
+LAYOUT  blue title band; chips, chart and side view; then steps and video chapters in two columns
+*/
+:root{color-scheme:light dark;
+  --bg:light-dark(#ffffff,#0f1220);--ink:light-dark(#151827,#e9ebf5);--muted:light-dark(#50566d,#a9aec4);
+  --line:light-dark(#e1e4ef,#2a2f48);--panel:light-dark(#f6f7fc,#161a2e);
+  --blue:light-dark(#0045BB,#86a9ff);--blue-t:light-dark(#e6edfa,#15244a);
+  --rig:light-dark(#c2410c,#ff8d5e);--rig-t:light-dark(#fff0e8,#3a1d12);
+  --guard:light-dark(#0f766e,#45d3c4);--guard-t:light-dark(#e6f6f3,#0f2e2b);
+  --timer:light-dark(#4b5563,#b9bfcc);--timer-t:light-dark(#f0f2f5,#252a36);
+  --ghost:light-dark(#c9cde0,#3a4062);--skin:light-dark(#d98f78,#e3a08b)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:17px/1.55 Figtree,system-ui,-apple-system,"Segoe UI",sans-serif;overflow-x:clip}
+h1,h2,h3{font-weight:800;line-height:1.08;text-wrap:balance;margin:0}
+h1{font-size:clamp(32px,5vw,50px)}h2{font-size:clamp(24px,3vw,32px)}h3{font-size:19px;font-weight:700}
+p{margin:0 0 12px}
+code,.mono{font-family:"JetBrains Mono",ui-monospace,Menlo,monospace;font-size:15px;overflow-wrap:anywhere}
+.wrap{max-width:1240px;margin:0 auto}
+.band{padding:clamp(24px,4vw,56px) max(5vw,16px)}
+.top{background:#0045BB;color:#fff}
+.top .plate{display:inline-flex;align-items:center;background:#fff;border-radius:14px;padding:10px 16px;margin:0 0 18px;box-shadow:0 6px 20px rgba(0,20,60,.22)}
+.top .plate img{height:clamp(36px,4.4vw,48px);width:auto;display:block}
+.top .kicker{font-size:16px;font-weight:600;opacity:.9;margin-bottom:10px}
+.top p{max-width:70ch;font-size:18px;margin:14px 0 0}
+.chips{display:flex;flex-wrap:wrap;gap:10px;margin:0 0 18px}
+.chip{display:inline-flex;align-items:center;gap:8px;min-height:44px;padding:8px 14px;border-radius:999px;border:1.5px solid var(--line);background:var(--bg);color:var(--ink);font:600 16px/1.2 Figtree,system-ui,sans-serif;cursor:pointer}
+.chip svg{width:20px;height:20px;flex:none}
+.chip[aria-pressed=true]{border-color:currentColor}
+.chip.needle{color:var(--blue)}.chip.needle[aria-pressed=true]{background:var(--blue-t)}
+.chip.rig{color:var(--rig)}.chip.rig[aria-pressed=true]{background:var(--rig-t)}
+.chip.guard{color:var(--guard)}.chip.guard[aria-pressed=true]{background:var(--guard-t)}
+.chip.timer{color:var(--timer)}.chip.timer[aria-pressed=true]{background:var(--timer-t)}
+.chip span{color:var(--ink)}
+button:focus-visible,input:focus-visible,a:focus-visible{outline:3px solid var(--blue);outline-offset:2px}
+.stage{display:grid;grid-template-columns:minmax(0,2.3fr) minmax(0,1fr);gap:18px}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:16px;padding:16px}
+.fig{position:relative;min-height:360px}.fig>svg{position:absolute;inset:0;width:100%;height:100%}
+.side{display:flex;flex-direction:column;gap:12px}
+.side svg{width:100%;max-width:240px;height:auto;margin:0 auto;display:block}
+.read{display:grid;grid-template-columns:auto 1fr;gap:4px 12px;font-size:16px}
+.read dt{color:var(--muted)}.read dd{margin:0;font-weight:600;font-variant-numeric:tabular-nums;white-space:nowrap}
+.play{min-height:44px;padding:8px 18px;border-radius:10px;border:0;background:#0045BB;color:#fff;font:700 16px Figtree,system-ui,sans-serif;cursor:pointer}
+.explain{display:grid;grid-template-columns:minmax(0,1.2fr) minmax(0,1fr);gap:18px;margin-top:18px}
+.who{display:inline-flex;align-items:center;gap:8px;padding:4px 12px;border-radius:999px;font-weight:700;font-size:16px}
+.who svg{width:18px;height:18px}
+.events{list-style:none;margin:0;padding:0}
+.events li{display:grid;grid-template-columns:5.2em minmax(0,1fr);gap:10px;padding:8px 0;border-top:1px solid var(--line);opacity:.35;transition:opacity .25s}
+.events li.on{opacity:1}
+.events .t{font-variant-numeric:tabular-nums;color:var(--muted);font-size:15px;white-space:nowrap}
+.cols{display:grid;grid-template-columns:minmax(0,1.4fr) minmax(0,1fr);gap:28px}
+.bar{height:10px;border-radius:99px;background:var(--line);overflow:hidden;margin:10px 0 6px}.bar i{display:block;height:100%;background:#0045BB;width:0;transition:width .3s}
+.steps{list-style:none;margin:12px 0 0;padding:0}
+.steps li{border-top:1px solid var(--line)}
+.steps label{display:grid;grid-template-columns:28px minmax(0,1fr) auto;gap:12px;align-items:start;padding:12px 4px;cursor:pointer}
+.steps input{width:22px;height:22px;margin:3px 0 0;accent-color:#0045BB}
+.steps .n{font-weight:700}.steps .see{display:block;color:var(--muted);font-size:15px;margin-top:2px}
+.steps .d{color:var(--muted);font-size:15px;white-space:nowrap;font-variant-numeric:tabular-nums}
+.steps li.done .n{text-decoration:line-through;text-decoration-color:var(--muted)}
+.ghostbtn{min-height:44px;padding:8px 14px;border-radius:10px;border:1.5px solid var(--line);background:transparent;color:var(--ink);font:600 16px Figtree,system-ui,sans-serif;cursor:pointer}
+.chap{list-style:none;margin:12px 0 0;padding:0}
+.chap li{display:grid;grid-template-columns:4.6em minmax(0,1fr);gap:12px;padding:12px 0;border-top:1px solid var(--line);align-items:baseline}
+.chap .at{font-variant-numeric:tabular-nums;font-weight:700;color:var(--blue);white-space:nowrap}
+.chap .at.none{color:var(--muted);font-weight:500;font-size:15px}
+.chap a{color:var(--blue)}
+.note{color:var(--muted);font-size:15px}
+.foot{border-top:1px solid var(--line)}
+@media(max-width:860px){.cols{grid-template-columns:minmax(0,1fr)}}
+@media(max-width:760px){.stage,.explain{grid-template-columns:minmax(0,1fr)}.side{flex-direction:row;align-items:center}.side svg{max-width:150px}}
+@media(max-width:480px){.side{flex-direction:column}.side svg{max-width:210px}.fig{min-height:300px}}
+@media(prefers-reduced-motion:reduce){.events li,.bar i{transition:none}}
+</style>
+</head>
+<body>
+<header class="band top">
+  <div class="wrap">
+    <div class="plate"><img src="puncture-logo.png" alt="Puncture" width="163" height="48"></div>
+    <div class="kicker">Companion to the QNX 8.0 codelab "A Dead Man's Switch in a QNX Resource Manager"</div>
+    <h1>Where the needle stops, and which layer stops it</h1>
+    <p>Keep this page open beside the codelab. The curve is what the simulated force sensor feels as the needle goes down: nothing in the air, a sharp jump when the tip touches the skin, then a steady climb as the skin grips the needle and is dragged down with it. Pick a failure from the codelab to see which layer catches it.</p>
+  </div>
+</header>
+
+<main>
+<section class="band" aria-labelledby="sim-h">
+  <div class="wrap">
+    <h2 id="sim-h" style="margin-bottom:14px">One needle, five endings</h2>
+    <div class="chips" id="chips" role="group" aria-label="Choose what happens"></div>
+    <div class="stage">
+      <div class="card">
+        <div class="fig" id="chart" role="img" aria-label="Force on the sensor against needle travel from the start"></div>
+        <p class="note" style="margin:8px 0 0">Solid: what the sensor felt before the needle stopped. Dashed: what it would have felt had nothing stopped it.</p>
+      </div>
+      <div class="card side">
+        <svg id="needle" viewBox="0 0 200 330" aria-label="Side view of the needle and the skin">
+          <rect x="6" y="318" width="188" height="6" rx="3" fill="var(--line)"/>
+          <rect x="18" y="192" width="8" height="118" rx="3" fill="var(--ghost)"/>
+          <rect x="174" y="192" width="8" height="118" rx="3" fill="var(--ghost)"/>
+          <rect id="fsr" x="164" y="308" width="28" height="10" rx="3" fill="var(--blue)" opacity=".15"/>
+          <path id="skin" d="M10 198 L190 198" stroke="var(--skin)" stroke-width="5" fill="none" stroke-linecap="round"/>
+          <g id="syr">
+            <rect x="88" y="0" width="24" height="56" rx="5" fill="var(--panel)" stroke="var(--muted)" stroke-width="2"/>
+            <rect x="94" y="56" width="12" height="8" fill="var(--muted)"/>
+            <line x1="100" y1="64" x2="100" y2="134" stroke="var(--ink)" stroke-width="2.5" stroke-linecap="round"/>
+          </g>
+          <text x="196" y="184" text-anchor="end" font-size="19" fill="var(--muted)">skin</text>
+          <text x="160" y="316" text-anchor="end" font-size="19" fill="var(--muted)">sensor</text>
+        </svg>
+        <div>
+          <dl class="read" aria-live="polite">
+            <dt>Time</dt><dd id="r-t">0.00 s</dd>
+            <dt>Travel</dt><dd id="r-x">0.00 mm</dd>
+            <dt>Force</dt><dd id="r-f">0</dd>
+            <dt>Needle</dt><dd id="r-s">waiting</dd>
+          </dl>
+          <button class="play" id="play" type="button" style="margin-top:12px">Play</button>
+        </div>
+      </div>
+    </div>
+    <div class="explain">
+      <div>
+        <div id="who" class="who"></div>
+        <p id="why" style="margin-top:12px"></p>
+        <p class="note" id="see-h">What the codelab's terminals print:</p>
+        <div id="see"></div>
+      </div>
+      <div>
+        <h3 style="margin-bottom:6px">As it happens</h3>
+        <ul class="events" id="events"></ul>
+      </div>
+    </div>
+  </div>
+</section>
+
+<section class="band" style="padding-top:0">
+  <div class="wrap cols">
+    <div>
+      <h2>Your steps</h2>
+      <div class="bar" aria-hidden="true"><i id="bar"></i></div>
+      <p class="note" id="left"></p>
+      <ul class="steps" id="steps"></ul>
+      <button class="ghostbtn" id="reset" type="button" style="margin-top:12px">Clear the ticks</button>
+    </div>
+    <div>
+      <h2>Video chapters</h2>
+      <p class="note" id="vid-note" style="margin-top:10px"></p>
+      <ul class="chap" id="chap"></ul>
+    </div>
+  </div>
+</section>
+</main>
+
+<footer class="band foot">
+  <div class="wrap note">
+    <p>Demonstration model, not for clinical use. The curve follows the force model in the simulated rig, <code>bridge/fake_rig.py</code>, at its default settings, shaped like the real rig's pushes into silicone skin on 11 Dec through a 1 kΩ divider: 0 in the air, a sharp jump when the tip touches the skin (4 mm below the start in the model), then a steady climb with no drop (313 to 327 counts five millimetres past contact on the rig). The needle runs at <code>SPEED 40</code>, 2 mm/s, and the target depth is the design's example, 5 mm past contact. It is an illustration drawn from that model, not a recording. The delays shown come from the driver's design (heartbeats every 20 ms, stopped 100 ms after the writer's last command; the rig's cut-out after 150 ms of silence), not from measuring QNX.</p>
+  </div>
+</footer>
+
+<script>
+{
+/* ---- fill these in once they exist (TODO: confirm) ---- */
+const VIDEO_URL = '';            /* e.g. a YouTube link; chapters become links with ?t= */
+const CHAPTERS = [               /* at: seconds into the video, or null */
+  { at: null, label: 'The idea: a handle the driver must keep holding' },
+  { at: null, label: 'Start the simulated rig and the two drivers' },
+  { at: null, label: 'Drive the needle from the shell, and why it cuts out' },
+  { at: null, label: 'Kill the writer: rm_needle stops the needle' },
+  { at: null, label: 'Freeze the writer: the rig\'s cut-out stops it' },
+  { at: null, label: 'Kill the driver: the restart comes back latched' },
+  { at: null, label: 'The full system: guard, AI and SLM' }
+];
+const STEPS = [
+  ['Overview', 3, 'The idea and the four rules'],
+  ['Before you start', 5, 'Your SSH command prints a line starting QNX'],
+  ['Get the code and start the simulated rig', 4, 'fake rig listening on 127.0.0.1:5601 (force) and 127.0.0.1:5602 (needle)'],
+  ['Resource managers from zero', 5, 'Reading: open, write and close become messages'],
+  ['How rm_needle starts', 5, 'Reading: main(), the state struct, send_locked()'],
+  ['Rules 1 and 2: one writer, and a stop that sticks', 4, 'Reading: EBUSY and EPERM'],
+  ['Rule 3: when the writer closes or dies, stop', 4, 'Reading: needle_ocb_free()'],
+  ['Rule 4: heartbeats only while the writer keeps writing', 4, 'Reading: the heartbeat thread'],
+  ['Build for QNX and copy the programs', 5, 'Three programs in qnx/build/, copied to /data/dms'],
+  ['Start the drivers', 4, 'connected=1 latched=1 speed=0 writer=0'],
+  ['Drive the needle from the shell', 5, 'HALT (CUT-OUT: QNX silent for 150 ms) after your SPEED 40'],
+  ['Run the test client, then kill it mid-move', 4, 'HALT (STOP from QNX) at about 6 mm'],
+  ['Freeze the writer', 3, 'heartbeats stopped, then the rig\'s cut-out'],
+  ['Kill the driver itself', 3, 'needle link down, then HALT (CUT-OUT ...)'],
+  ['Clean up, and where to go next', 3, '--- fake rig summary ---']
+];
+
+const ICON = {
+  needle: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 3h8l4 4v14H6z"/><path d="M14 3v4h4M9 12h6M9 16h6"/></svg>',
+  rig: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="6" y="6" width="12" height="12" rx="2"/><path d="M9 2v4M15 2v4M9 18v4M15 18v4M2 9h4M2 15h4M18 9h4M18 15h4"/></svg>',
+  guard: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6z"/><path d="M8.5 12l2.5 2.5 4.5-5"/></svg>',
+  timer: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="13" r="8"/><path d="M12 9v4l3 2M9 2h6"/></svg>'
+};
+const WHO = {
+  needle: ['rm_needle stops it', 'var(--blue)', 'var(--blue-t)'],
+  rig: ['the rig\'s cut-out stops it', 'var(--rig)', 'var(--rig-t)'],
+  guard: ['the guard stops it', 'var(--guard)', 'var(--guard-t)'],
+  timer: ['nothing watches the skin', 'var(--timer)', 'var(--timer-t)']
+};
+const SCEN = [
+  { id: 'killed', who: 'needle', chip: 'Writer killed', step: 'step 12', stop: 6.0,
+    why: 'rm_smoke is killed with kill -9 at 3 s. It runs no cleanup, but the kernel closes its open of /dev/needle for it, rm_needle\'s needle_ocb_free() runs, and the STOP goes out at once, 2 mm past contact and well short of the target depth.',
+    ev: [[2, 'CONTACT: the tip touches the skin'], [3, 'kill -9: the kernel closes the writer\'s open'], [3, 'needle_ocb_free() sends STOP: the needle halts']],
+    see: ['rm_needle: writer closed; pin stopped and latched', 'HALT (STOP from QNX)'] },
+  { id: 'frozen', who: 'rig', chip: 'Writer frozen', step: 'step 13', stop: 6.5,
+    why: 'rm_smoke is paused with SIGSTOP at 3 s. It is alive and its file is open, so nothing tells the kernel. rm_needle stops sending heartbeats 100 ms after the writer\'s last command, and the rig halts 150 ms after the last line it heard.',
+    ev: [[2, 'CONTACT: the tip touches the skin'], [3, 'SIGSTOP: the writer goes quiet'], [3.1, 'heartbeats stop (100 ms without a command)'], [3.25, 'the rig\'s cut-out (150 ms of silence)']],
+    see: ['rm_needle: writer silent or link down; heartbeats stopped', 'HALT (CUT-OUT: QNX silent for 150 ms)'] },
+  { id: 'driver', who: 'rig', chip: 'Driver killed', step: 'step 14', stop: 6.0,
+    why: 'rm_needle itself is killed at 3 s. Its connection to the rig drops, and the rig counts a dropped link as silence straight away. Started again, the driver comes back latched and moves nothing until a writer sends RESUME.',
+    ev: [[2, 'CONTACT: the tip touches the skin'], [3, 'slay rm_needle: the link drops'], [3, 'the rig\'s cut-out, at once']],
+    see: ['needle link down', 'HALT (CUT-OUT: QNX silent for 150 ms)'] },
+  { id: 'guard', who: 'guard', chip: 'The guard stops at the target depth', step: 'full Puncture', stop: 9.0,
+    why: 'In the full system the writer is Puncture\'s guard. It reads every force sample on a 1 ms tick, takes the jump in force as contact, counts depth from there and writes STOP at the target depth, 5 mm past contact. It would stop sooner on an obstruction, the force ceiling or a lost signal. Shown at the same speed for comparison.',
+    ev: [[2, 'CONTACT: depth counts from here'], [4.5, 'the target depth, 5 mm past contact'], [4.5, 'the guard writes STOP']],
+    see: ['guard: STOP (target depth reached); ... mm past contact', 'HALT (STOP from QNX)'] },
+  { id: 'none', who: 'timer', chip: 'Nobody watches the skin', step: 'step 12 with -t 5', stop: 10.0,
+    why: 'rm_smoke drives on a timer and knows nothing about skin. Run for 5 s, it passes the target depth and stops only when its time is up, 6 mm past contact. This is the gap the guard fills.',
+    ev: [[2, 'CONTACT: the tip touches the skin'], [4.5, 'the target depth passes; nobody acts'], [5, 'the timer ends: rm_smoke writes STOP']],
+    see: ['CONTACT: the tip touches the skin', 'HALT (STOP from QNX); tip ... mm past first touch'] }
+];
+
+/* fake_rig.py's skin: 0 in the air, then K x depth^N counts past first touch (no drop) */
+const V = 2, CONTACT = 4, TARGET = 5, K = 175, N = 0.37, XMAX = 10.5, FMAX = 450;
+const noise = Array.from({ length: 1101 }, (_, i) => { const s = Math.sin(i * 12.9898) * 43758.5453; return ((s - Math.floor(s)) - 0.5) * 8; });
+const force = (x, n = true) => {
+  const d = x - CONTACT;
+  if (d <= 0) return 0;
+  const f = K * Math.pow(d, N);
+  return n ? Math.max(0, f + noise[Math.min(1100, Math.max(0, Math.round(x * 100)))]) : f;
+};
+
+const $ = id => document.getElementById(id);
+let cur = SCEN[0], t = 0, playing = false, last = 0, raf = 0;
+const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+$('chips').innerHTML = SCEN.map(s => `<button type="button" class="chip ${s.who}" data-id="${s.id}" aria-pressed="false">${ICON[s.who]}<span>${s.chip}</span></button>`).join('');
+$('chips').addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return; choose(SCEN.find(s => s.id === b.dataset.id), true); });
+
+const chart = $('chart');
+let geo = null;
+function draw() {
+  const W = chart.clientWidth, H = chart.clientHeight, narrow = W < 520;
+  const L = narrow ? 44 : 56, R = 14, T = 34, B = 44;
+  const sx = x => L + (W - L - R) * x / XMAX, sy = f => T + (H - T - B) * (1 - f / FMAX);
+  geo = { sx, sy, T };
+  let g = '';
+  for (const f of [0, 100, 200, 300, 400]) g += `<line x1="${L}" x2="${W - R}" y1="${sy(f)}" y2="${sy(f)}" stroke="var(--line)"/><text x="${L - 8}" y="${sy(f) + 5}" text-anchor="end" font-size="14" fill="var(--muted)">${f}</text>`;
+  for (let x = 0; x <= 10; x += narrow ? 2 : 1) g += `<text x="${sx(x)}" y="${H - B + 22}" text-anchor="middle" font-size="14" fill="var(--muted)">${x}</text>`;
+  g += `<text x="${(L + W - R) / 2}" y="${H - 6}" text-anchor="middle" font-size="15" fill="var(--muted)">needle travel from the start, mm</text>`;
+  g += `<text x="${L - 8}" y="18" font-size="15" fill="var(--muted)">force on the sensor, counts</text>`;
+  let ghost = '';
+  for (let x = 0; x <= XMAX + 1e-9; x += 0.02) ghost += (ghost ? 'L' : 'M') + sx(x).toFixed(1) + ' ' + sy(force(x, false)).toFixed(1);
+  g += `<path d="${ghost}" fill="none" stroke="var(--ghost)" stroke-width="2" stroke-dasharray="5 5"/>`;
+  g += `<line x1="${sx(CONTACT)}" x2="${sx(CONTACT)}" y1="${T}" y2="${H - B}" stroke="var(--line)" stroke-width="1.5"/>`;
+  g += `<text x="${sx(CONTACT) - 6}" y="${sy(380)}" font-size="15" text-anchor="end" fill="var(--muted)">contact</text>`;
+  g += `<line x1="${sx(CONTACT + TARGET)}" x2="${sx(CONTACT + TARGET)}" y1="${T}" y2="${H - B}" stroke="var(--guard)" stroke-width="1.5" stroke-dasharray="2 4"/>`;
+  g += `<text x="${sx(CONTACT + TARGET) - 6}" y="${sy(425)}" font-size="15" font-weight="600" text-anchor="end" fill="var(--guard)">${narrow ? 'target' : 'target depth'}</text>`;
+  g += `<path id="trace" fill="none" stroke="var(--ink)" stroke-width="2.5" stroke-linejoin="round"/>`;
+  g += `<g id="stopmark" visibility="hidden"><line id="sm-l" y1="${T}" y2="${H - B}" stroke-width="2" stroke-dasharray="4 4"/><circle id="sm-c" r="7"/><text id="sm-t" font-size="15" font-weight="700" text-anchor="end">STOP</text></g>`;
+  g += `<circle id="tip" r="5" fill="var(--ink)"/>`;
+  chart.innerHTML = `<svg viewBox="0 0 ${W} ${H}">${g}</svg>`;
+  frame(false);
+}
+const chartObs = new ResizeObserver(draw);
+chartObs.observe(chart);
+
+function frame(advance) {
+  if (!geo) return;
+  const x = Math.min(V * t, cur.stop), stopped = V * t >= cur.stop, { sx, sy } = geo;
+  let d = '';
+  for (let u = 0; u <= x + 1e-9; u += 0.02) d += (d ? 'L' : 'M') + sx(u).toFixed(1) + ' ' + sy(force(u)).toFixed(1);
+  $('trace').setAttribute('d', d);
+  const fx = force(x);
+  $('tip').setAttribute('cx', sx(x)); $('tip').setAttribute('cy', sy(fx));
+  const col = WHO[cur.who][1], sm = $('stopmark'), T = geo.T;
+  sm.setAttribute('visibility', stopped ? 'visible' : 'hidden');
+  if (stopped) {
+    $('sm-l').setAttribute('x1', sx(x)); $('sm-l').setAttribute('x2', sx(x)); $('sm-l').setAttribute('stroke', col);
+    $('sm-c').setAttribute('cx', sx(x)); $('sm-c').setAttribute('cy', sy(fx)); $('sm-c').setAttribute('fill', col);
+    $('sm-t').setAttribute('x', sx(x) - 8); $('sm-t').setAttribute('y', Math.max(T + 14, sy(fx) - 14)); $('sm-t').setAttribute('fill', col);
+  }
+  const S = 16, tip = 134 + x * S, skinY = 134 + CONTACT * S;   /* 16 px a millimetre */
+  $('syr').setAttribute('transform', `translate(0 ${x * S})`);
+  /* the skin grips the needle and is dragged down with it, about a third as far as the tip */
+  $('skin').setAttribute('d', x > CONTACT ? `M10 ${skinY} Q100 ${skinY + 0.7 * (tip - skinY)} 190 ${skinY}` : `M10 ${skinY} L190 ${skinY}`);
+  $('fsr').setAttribute('opacity', (0.15 + 0.85 * Math.min(1, fx / 400)).toFixed(2));
+  $('r-t').textContent = (Math.min(t, cur.stop / V)).toFixed(2) + ' s';
+  $('r-x').textContent = x.toFixed(2) + ' mm';
+  $('r-f').textContent = Math.round(fx);
+  $('r-s').textContent = stopped ? 'stopped' : t > 0 ? 'moving at 2 mm/s' : 'waiting';
+  $('r-s').style.color = stopped ? col : '';
+  [...$('events').children].forEach((li, i) => li.classList.toggle('on', t >= cur.ev[i][0] - 1e-9 && (t > 0 || stopped)));
+  return stopped;
+}
+
+function tick(now) {
+  const dt = Math.min(0.05, (now - last) / 1000); last = now; t += dt;
+  if (frame(true)) { playing = false; $('play').textContent = 'Replay'; return; }
+  raf = requestAnimationFrame(tick);
+}
+function play() {
+  cancelAnimationFrame(raf); t = 0;
+  if (reduce) { t = cur.stop / V; frame(); $('play').textContent = 'Replay'; return; }
+  playing = true; $('play').textContent = 'Playing'; last = performance.now(); raf = requestAnimationFrame(tick);
+}
+function choose(s, go) {
+  cur = s;
+  for (const b of $('chips').children) b.setAttribute('aria-pressed', String(b.dataset.id === s.id));
+  const [label, col, tint] = WHO[s.who];
+  $('who').innerHTML = ICON[s.who] + `<span></span>`;
+  $('who').lastChild.textContent = `${s.chip} (${s.step}): ${label}`;
+  $('who').style.color = col; $('who').style.background = tint;
+  $('why').textContent = s.why;
+  $('see').innerHTML = s.see.map(() => '<p><code></code></p>').join('');
+  [...$('see').querySelectorAll('code')].forEach((c, i) => { c.textContent = s.see[i]; });
+  $('events').innerHTML = s.ev.map(() => '<li><span class="t"></span><span></span></li>').join('');
+  [...$('events').children].forEach((li, i) => { li.firstChild.textContent = s.ev[i][0].toFixed(2) + ' s'; li.lastChild.textContent = s.ev[i][1]; });
+  t = 0; frame(); $('play').textContent = 'Play';
+  if (go) play();
+}
+$('play').addEventListener('click', play);
+
+/* ---- steps ---- */
+const KEY = 'dms-companion-steps-v1';
+let done = [];
+try { done = JSON.parse(localStorage.getItem(KEY) || '[]'); } catch (e) { done = []; }
+const save = () => { try { localStorage.setItem(KEY, JSON.stringify(done)); } catch (e) {} };
+$('steps').innerHTML = STEPS.map((s, i) => `<li><label><input type="checkbox" id="st-${i + 1}"><span><span class="n"></span><span class="see"></span></span><span class="d">${s[1]} min</span></label></li>`).join('');
+[...$('steps').children].forEach((li, i) => {
+  li.querySelector('.n').textContent = `${i + 1}. ${STEPS[i][0]}`;
+  li.querySelector('.see').textContent = STEPS[i][2];
+  const box = li.querySelector('input');
+  box.checked = done.includes(i + 1);
+  box.addEventListener('change', () => { done = box.checked ? [...new Set([...done, i + 1])] : done.filter(n => n !== i + 1); save(); progress(); });
+});
+function progress() {
+  const total = STEPS.reduce((a, s) => a + s[1], 0);
+  const left = STEPS.reduce((a, s, i) => a + (done.includes(i + 1) ? 0 : s[1]), 0);
+  [...$('steps').children].forEach((li, i) => li.classList.toggle('done', done.includes(i + 1)));
+  $('bar').style.width = (100 * (total - left) / total).toFixed(1) + '%';
+  $('left').textContent = left === 0 ? `All ${STEPS.length} steps done.` : `${done.length} of ${STEPS.length} steps done; about ${left} of ${total} minutes to go.`;
+}
+$('reset').addEventListener('click', () => { done = []; save(); [...$('steps').querySelectorAll('input')].forEach(b => { b.checked = false; }); progress(); });
+progress();
+
+/* ---- video chapters ---- */
+const mmss = s => `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
+$('vid-note').textContent = VIDEO_URL ? 'Jump to the part you are on.' : 'The walkthrough video is being recorded; its chapters will link here.';
+$('chap').innerHTML = CHAPTERS.map(() => '<li><span class="at"></span><span class="lab"></span></li>').join('');
+[...$('chap').children].forEach((li, i) => {
+  const c = CHAPTERS[i], at = li.querySelector('.at'), lab = li.querySelector('.lab');
+  if (c.at == null) { at.textContent = 'to come'; at.classList.add('none'); lab.textContent = c.label; return; }
+  at.textContent = mmss(c.at);
+  if (VIDEO_URL) {
+    const a = document.createElement('a');
+    a.href = VIDEO_URL + (VIDEO_URL.includes('?') ? '&' : '?') + 't=' + c.at;
+    a.textContent = c.label; lab.appendChild(a);
+  } else lab.textContent = c.label;
+});
+
+choose(SCEN[0], false);
+}
+</script>
+</body>
+</html>
