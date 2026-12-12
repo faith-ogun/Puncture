@@ -22,8 +22,8 @@ void rules_default_params(rules_params_t *p)
     p->obstruct_window_mm = 0.5f;
     p->obstruct_from_mm = 1.0f;
     p->lost_counts = 15.0f;
-    p->lost_ms = 60;              /* 12 Dec: dropouts of up to 18 ms from 1 mm past contact */
-    p->lost_from_mm = 1.0f;
+    p->lost_ms = 100;             /* 12 Dec: dropouts of up to 18 ms from 1 mm past contact */
+    p->lost_from_mm = 2.0f;       /* 12 Dec: two false stops at 1.03 mm with the gate at 1.0 mm */
     p->give_stop = 0;
     p->give_from_mm = 2.0f;
     /* Contact came at 47.4 mm of travel on the rig with the arm length measured (12 Dec 2026,
