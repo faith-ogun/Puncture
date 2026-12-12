@@ -29,7 +29,7 @@
 <p align="center">
   <img src="https://img.shields.io/badge/QNX-8.0_on_QEMU_aarch64-0045BB" alt="QNX 8.0 running on QEMU, aarch64">
   <img src="https://img.shields.io/badge/depth_runs-15%2F15_at_5.00_mm-2ea043" alt="15 of 15 depth runs stopped 5.00 mm past contact">
-  <img src="https://img.shields.io/badge/fault_runs-13%2F13_as_designed-2ea043" alt="13 of 13 fault runs stopped or held the needle as designed">
+  <img src="https://img.shields.io/badge/fault_tests-13%2F13_passed-2ea043" alt="13 of 13 fault tests passed: 12 fault runs stopped or held the needle, and the kernel refused the AI's access">
   <img src="https://img.shields.io/badge/secpol-AI_kept_off_%2Fdev%2Fneedle-5D6B7A" alt="The kernel refuses the AI's security type access to /dev/needle">
   <img src="https://img.shields.io/badge/use-demonstration_only-5D6B7A" alt="Demonstration model only, not for clinical use">
 </p>
@@ -46,7 +46,7 @@ Measured on Saturday 12 December 2026, with QNX deciding every stop: a real Ardu
 
 - **Depth: 15 of 15.** Every depth run stopped 5.00 mm past contact, at three skin heights whose contact points sat about 7 mm apart (39.8 to 47.6 mm below the start). The guard was never told where the skin was; a needle stopping at a fixed 52 mm of travel would have ended 5, 7 and 12 mm into the skin.
 - **The AI: about a quarter sooner, 5 of 5 each.** A fixed slow speed after contact took 21.7 to 21.8 s from arming to 5.00 mm; the AI planner took 15.8 to 17.6 s. Both stopped at 5.00 mm: the AI sets the speed and the guard sets the stop.
-- **Faults: 13 of 13.** Every fault run stopped or held the needle as designed, and the kernel refused `/dev/needle` to the AI's security type.
+- **Faults: 13 of 13 tests passed.** All 12 fault runs stopped or held the needle as designed, and the kernel refused `/dev/needle` to the AI's security type.
 
 | Fault | Runs | What happened |
 |---|---|---|
