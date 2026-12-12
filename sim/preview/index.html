@@ -250,13 +250,13 @@ footer b { color: var(--ink); }
 <section class="truth" aria-labelledby="truthTitle">
   <span class="tile"><svg class="i" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><path d="M12 8v5M12 16.5v.5"/></svg></span>
   <div>
-    <h2 id="truthTitle">In this preview, a stand-in plays QNX's guard</h2>
+    <h2 id="truthTitle">A stand-in plays QNX's guard here</h2>
     <div class="cols">
       <div>
-        <p>Everything on this page runs in your browser: the rig's physics, fitted to the real rig's force curves of 11 December (no force in air, a sharp contact, then a steady climb as the skin grips the needle and is dragged down with it, never a drop) and its geometry of 12 December (the skin about 47 mm below the needle's start), and a small JavaScript stand-in for the guard with the guard's own thresholds. The stand-in finds the skin by touch (the force 40 counts over its resting load) and stops the needle 5 mm past that contact point, or earlier on the guard's other rules: the force ceiling (600), an obstruction (the force climbing over 300 counts per mm, from 1 mm past contact), or the signal lost (under 15 counts for over 100 ms, from 2 mm past contact). If it feels no skin by 57 mm of travel, it stops there: no skin within reach. It sends the commands the guard sends (HOME, RESUME, SPEED and STOP) and sets the speed by a fixed rule in place of the AI planner. <b>QNX makes no decision on this page</b>, and every count here comes from the stand-in.</p>
+        <p>Everything runs in your browser. The rig's physics come from the real rig's force curves, and a small JavaScript stand-in follows the guard's own rules: it finds the skin by touch and stops the needle 5 mm past it, or sooner at the force ceiling, on a hard layer, when the signal is lost, or when there is no skin within reach. <b>QNX makes no decision on this page.</b></p>
       </div>
       <div>
-        <p>In Puncture itself, QNX 8.0 runs in QEMU on your own machine and decides when the needle moves and when it stops. From the repository:</p>
+        <p>In Puncture itself, QNX 8.0 in QEMU makes every decision. To run it:</p>
         <pre>python3 sim/rig_sim.py --open
 <span class="c"># the page is at http://127.0.0.1:8600</span>
 <span class="c"># boot QNX in QEMU, then:</span>
