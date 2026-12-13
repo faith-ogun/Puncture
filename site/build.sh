@@ -22,7 +22,7 @@ cp -R "$root/site/codelab/." "$out/codelab/"
 find "$out" -name '.DS_Store' -delete
 
 # Only the site's own files: pages, images and fonts.
-bad="$(find "$out" -type f ! \( -name '*.html' -o -name '*.png' -o -name '*.webp' -o -name '*.jpg' -o -name '*.gif' \
+bad="$(find "$out" -type f ! \( -name '*.html' -o -name '*.png' -o -name '*.webp' -o -name '*.jpg' -o -name '*.gif' -o -name '*.mp4' \
   -o -name '*.svg' -o -name '*.ico' -o -name '*.woff2' -o -name '*.css' -o -name '*.js' \) -print)"
 if [ -n "$bad" ]; then
   echo "build.sh: files that do not belong on the site:" >&2

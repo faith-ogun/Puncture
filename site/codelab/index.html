@@ -3,8 +3,8 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Dead man's switch companion</title>
-<meta name="claude:search" content="A companion page for a QNX 8.0 codelab about a device driver that stops a motor when the program writing to it fails. An animated force curve shows a simulated needle touching practice skin and the force climbing as it goes deeper, and which safety layer stops it in each failure. A step tracker and video chapter list sit below it.">
+<title>Fail-safe stop companion</title>
+<meta name="claude:search" content="A companion page for a QNX 8.0 codelab about a device driver that stops a motor when the program writing to it fails. An animated force curve shows a simulated needle touching practice skin and the force climbing as it goes deeper, and which safety layer stops it in each failure. A captioned walkthrough video with chapter buttons sits above it, and a step tracker below.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Figtree:wght@400;500;600;800&family=JetBrains+Mono:wght@400;600&display=swap" rel="stylesheet">
@@ -15,7 +15,7 @@ IDEA    a chart recorder strip from a needle insertion test rig
 PICTURE the force trace drawn live as the needle advances, beside a side view of needle and skin
 COLOUR  white ground, Puncture's logo blue #0045BB for QNX's driver, orange for the rig's cut-out, teal for the guard, grey for a timer
 TYPE    Figtree 800 headings, Figtree 17px body, JetBrains Mono for lines the programs print
-LAYOUT  blue title band; chips, chart and side view; then steps and video chapters in two columns
+LAYOUT  blue title band; the walkthrough video with its chapters; chips, chart and side view; then the steps in two columns
 */
 :root{color-scheme:light dark;
   --bg:light-dark(#ffffff,#0f1220);--ink:light-dark(#151827,#e9ebf5);--muted:light-dark(#50566d,#a9aec4);
@@ -66,7 +66,7 @@ button:focus-visible,input:focus-visible,a:focus-visible{outline:3px solid var(-
 .events .t{font-variant-numeric:tabular-nums;color:var(--muted);font-size:15px;white-space:nowrap}
 .cols{display:grid;grid-template-columns:minmax(0,1.4fr) minmax(0,1fr);gap:28px}
 .bar{height:10px;border-radius:99px;background:var(--line);overflow:hidden;margin:10px 0 6px}.bar i{display:block;height:100%;background:#0045BB;width:0;transition:width .3s}
-.steps{list-style:none;margin:12px 0 0;padding:0}
+.steps{list-style:none;margin:12px 0 0;padding:0;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));column-gap:28px}
 .steps li{border-top:1px solid var(--line)}
 .steps label{display:grid;grid-template-columns:28px minmax(0,1fr) auto;gap:12px;align-items:start;padding:12px 4px;cursor:pointer}
 .steps input{width:22px;height:22px;margin:3px 0 0;accent-color:#0045BB}
@@ -74,14 +74,18 @@ button:focus-visible,input:focus-visible,a:focus-visible{outline:3px solid var(-
 .steps .d{color:var(--muted);font-size:15px;white-space:nowrap;font-variant-numeric:tabular-nums}
 .steps li.done .n{text-decoration:line-through;text-decoration-color:var(--muted)}
 .ghostbtn{min-height:44px;padding:8px 14px;border-radius:10px;border:1.5px solid var(--line);background:transparent;color:var(--ink);font:600 16px Figtree,system-ui,sans-serif;cursor:pointer}
-.chap{list-style:none;margin:12px 0 0;padding:0}
-.chap li{display:grid;grid-template-columns:4.6em minmax(0,1fr);gap:12px;padding:12px 0;border-top:1px solid var(--line);align-items:baseline}
+.watch{display:grid;grid-template-columns:minmax(0,2.2fr) minmax(0,1fr);gap:22px;align-items:start}
+.watch video{width:100%;height:auto;aspect-ratio:16/9;display:block;border-radius:14px;background:#0f1220;border:1px solid var(--line)}
+.chap{list-style:none;margin:10px 0 0;padding:0}
+.chap li{border-top:1px solid var(--line)}
+.chap button{display:grid;grid-template-columns:3.6em minmax(0,1fr);gap:12px;align-items:baseline;width:100%;min-height:44px;padding:10px 8px;border:0;border-radius:10px;background:transparent;color:var(--ink);font:500 17px/1.35 Figtree,system-ui,sans-serif;text-align:left;cursor:pointer}
+.chap button:hover{background:var(--panel)}
+.chap button[aria-current=true]{background:var(--blue-t)}
 .chap .at{font-variant-numeric:tabular-nums;font-weight:700;color:var(--blue);white-space:nowrap}
-.chap .at.none{color:var(--muted);font-weight:500;font-size:15px}
-.chap a{color:var(--blue)}
+.chap .st{display:block;color:var(--muted);font-size:15px}
 .note{color:var(--muted);font-size:15px}
 .foot{border-top:1px solid var(--line)}
-@media(max-width:860px){.cols{grid-template-columns:minmax(0,1fr)}}
+@media(max-width:860px){.cols,.watch{grid-template-columns:minmax(0,1fr)}.steps{grid-template-columns:minmax(0,1fr)}}
 @media(max-width:760px){.stage,.explain{grid-template-columns:minmax(0,1fr)}.side{flex-direction:row;align-items:center}.side svg{max-width:150px}}
 @media(max-width:480px){.side{flex-direction:column}.side svg{max-width:210px}.fig{min-height:300px}}
 @media(prefers-reduced-motion:reduce){.events li,.bar i{transition:none}}
@@ -91,13 +95,30 @@ button:focus-visible,input:focus-visible,a:focus-visible{outline:3px solid var(-
 <header class="band top">
   <div class="wrap">
     <div class="plate"><img src="puncture-logo.png" alt="Puncture" width="163" height="48"></div>
-    <div class="kicker">Companion to the QNX 8.0 codelab "A Dead Man's Switch in a QNX Resource Manager"</div>
+    <div class="kicker">Companion to the QNX 8.0 codelab "A Fail-Safe Stop in a QNX Resource Manager"</div>
     <h1>Where the needle stops, and which layer stops it</h1>
-    <p>Keep this page open beside the codelab. The curve is what the simulated force sensor feels as the needle goes down: nothing in the air, a sharp jump when the tip touches the skin, then a steady climb as the skin grips the needle and is dragged down with it. Pick a failure from the codelab to see which layer catches it.</p>
+    <p>Keep this page open beside the codelab. The video shows the four failures you will cause, as the codelab's own commands print them. The curve is what the simulated force sensor feels as the needle goes down: nothing in the air, a sharp jump when the tip touches the skin, then a steady climb as the skin grips the needle and is dragged down with it. Pick a failure from the codelab to see which layer catches it.</p>
   </div>
 </header>
 
 <main>
+<section class="band" aria-labelledby="vid-h" style="padding-bottom:0">
+  <div class="wrap">
+    <h2 id="vid-h" style="margin-bottom:14px">Watch the four failures</h2>
+    <div class="watch">
+      <video id="vid" controls preload="metadata" playsinline poster="walkthrough-poster.jpg" width="1920" height="1080" aria-describedby="vid-note">
+        <source src="walkthrough.mp4" type="video/mp4">
+        <a href="walkthrough.mp4">Download the walkthrough video (MP4)</a>
+      </video>
+      <div>
+        <h3>Chapters</h3>
+        <p class="note" id="vid-note" style="margin:6px 0 0">74 seconds of the codelab's terminals against the simulated rig, with captions and original music; there is no voice. Pick a chapter to jump to it.</p>
+        <ul class="chap" id="chap"></ul>
+      </div>
+    </div>
+  </div>
+</section>
+
 <section class="band" aria-labelledby="sim-h">
   <div class="wrap">
     <h2 id="sim-h" style="margin-bottom:14px">One needle, five endings</h2>
@@ -149,19 +170,12 @@ button:focus-visible,input:focus-visible,a:focus-visible{outline:3px solid var(-
 </section>
 
 <section class="band" style="padding-top:0">
-  <div class="wrap cols">
-    <div>
-      <h2>Your steps</h2>
-      <div class="bar" aria-hidden="true"><i id="bar"></i></div>
-      <p class="note" id="left"></p>
-      <ul class="steps" id="steps"></ul>
-      <button class="ghostbtn" id="reset" type="button" style="margin-top:12px">Clear the ticks</button>
-    </div>
-    <div>
-      <h2>Video chapters</h2>
-      <p class="note" id="vid-note" style="margin-top:10px"></p>
-      <ul class="chap" id="chap"></ul>
-    </div>
+  <div class="wrap">
+    <h2>Your steps</h2>
+    <div class="bar" aria-hidden="true"><i id="bar"></i></div>
+    <p class="note" id="left"></p>
+    <ul class="steps" id="steps"></ul>
+    <button class="ghostbtn" id="reset" type="button" style="margin-top:12px">Clear the ticks</button>
   </div>
 </section>
 </main>
@@ -169,38 +183,37 @@ button:focus-visible,input:focus-visible,a:focus-visible{outline:3px solid var(-
 <footer class="band foot">
   <div class="wrap note">
     <p>Demonstration model, not for clinical use. The curve follows the force model in the simulated rig, <code>bridge/fake_rig.py</code>, at its default settings, shaped like the real rig's pushes into silicone skin on 11 Dec through a 1 kΩ divider: 0 in the air, a sharp jump when the tip touches the skin (4 mm below the start in the model), then a steady climb with no drop (313 to 327 counts five millimetres past contact on the rig). The needle runs at <code>SPEED 40</code>, 2 mm/s, and the target depth is the design's example, 5 mm past contact. It is an illustration drawn from that model, not a recording. The delays shown come from the driver's design (heartbeats every 20 ms, stopped 100 ms after the writer's last command; the rig's cut-out after 150 ms of silence), not from measuring QNX.</p>
+    <p>The walkthrough video is a screen recording of the codelab's own commands, run on QNX 8.0 in QEMU on a Mac against the simulated rig; times in it describe the computer and the emulator, not QNX. The code, the codelab's GIFs and the simulated rig are in <a href="https://github.com/faith-ogun/Puncture" style="color:var(--blue)">github.com/faith-ogun/Puncture</a>.</p>
   </div>
 </footer>
 
 <script>
 {
-/* ---- fill these in once they exist (TODO: confirm) ---- */
-const VIDEO_URL = '';            /* e.g. a YouTube link; chapters become links with ?t= */
-const CHAPTERS = [               /* at: seconds into the video, or null */
-  { at: null, label: 'The idea: a handle the driver must keep holding' },
-  { at: null, label: 'Start the simulated rig and the two drivers' },
-  { at: null, label: 'Drive the needle from the shell, and why it cuts out' },
-  { at: null, label: 'Kill the writer: rm_needle stops the needle' },
-  { at: null, label: 'Freeze the writer: the rig\'s cut-out stops it' },
-  { at: null, label: 'Kill the driver: the restart comes back latched' },
-  { at: null, label: 'The full system: guard, AI and SLM' }
+/* ---- the walkthrough video (walkthrough.mp4 beside this page): chapter starts in seconds ---- */
+const CHAPTERS = [
+  { at: 0, label: 'The idea: four ways to break a driver', step: 'step 1' },
+  { at: 5.1, label: 'Kill the writer: rm_needle stops the needle', step: 'step 12' },
+  { at: 17.2, label: 'Freeze the writer: the rig\'s cut-out stops it', step: 'step 13' },
+  { at: 35.5, label: 'Kill the driver: it comes back latched', step: 'step 14' },
+  { at: 50.6, label: 'The full system: guard, AI and SLM', step: 'step 15' },
+  { at: 67.7, label: 'Run it yourself', step: 'links' }
 ];
 const STEPS = [
   ['Overview', 3, 'The idea and the four rules'],
-  ['Before you start', 5, 'Your SSH command prints a line starting QNX'],
+  ['Before you start', 6, 'Your SSH command prints a line starting QNX'],
   ['Get the code and start the simulated rig', 4, 'fake rig listening on 127.0.0.1:5601 (force) and 127.0.0.1:5602 (needle)'],
   ['Resource managers from zero', 5, 'Reading: open, write and close become messages'],
   ['How rm_needle starts', 5, 'Reading: main(), the state struct, send_locked()'],
   ['Rules 1 and 2: one writer, and a stop that sticks', 4, 'Reading: EBUSY and EPERM'],
   ['Rule 3: when the writer closes or dies, stop', 4, 'Reading: needle_ocb_free()'],
   ['Rule 4: heartbeats only while the writer keeps writing', 4, 'Reading: the heartbeat thread'],
-  ['Build for QNX and copy the programs', 5, 'Three programs in qnx/build/, copied to /data/dms'],
+  ['Build for QNX and copy the programs', 5, 'Three programs in qnx/build/, copied to /data/failsafe'],
   ['Start the drivers', 4, 'connected=1 latched=1 speed=0 writer=0'],
-  ['Drive the needle from the shell', 5, 'HALT (CUT-OUT: QNX silent for 150 ms) after your SPEED 40'],
-  ['Run the test client, then kill it mid-move', 4, 'HALT (STOP from QNX) at about 6 mm'],
-  ['Freeze the writer', 3, 'heartbeats stopped, then the rig\'s cut-out'],
-  ['Kill the driver itself', 3, 'needle link down, then HALT (CUT-OUT ...)'],
-  ['Clean up, and where to go next', 3, '--- fake rig summary ---']
+  ['Drive the needle from the shell', 5, 'printf: write: Operation not permitted, then a cut-out after your SPEED 40'],
+  ['Run the test client, then kill it mid-move', 4, 'HALT (STOP from QNX), about 2 mm past first touch'],
+  ['Freeze the writer', 3, 'heartbeats stopped, then HALT (CUT-OUT: QNX silent for 150 ms)'],
+  ['Kill the driver itself', 3, 'needle link down, then HALT (CUT-OUT ...); back with latched=1'],
+  ['Clean up, and where to go next', 3, '--- fake rig summary --- with cut-outs: 3']
 ];
 
 const ICON = {
@@ -217,7 +230,7 @@ const WHO = {
 };
 const SCEN = [
   { id: 'killed', who: 'needle', chip: 'Writer killed', step: 'step 12', stop: 6.0,
-    why: 'rm_smoke is killed with kill -9 at 3 s. It runs no cleanup, but the kernel closes its open of /dev/needle for it, rm_needle\'s needle_ocb_free() runs, and the STOP goes out at once, 2 mm past contact and well short of the target depth.',
+    why: 'rm_smoke is killed with kill -9 at 3 s. It runs no cleanup, but the kernel closes its open of /dev/needle for it, rm_needle\'s needle_ocb_free() runs, and the STOP goes out at once, about 2 mm past contact and well short of the target depth.',
     ev: [[2, 'CONTACT: the tip touches the skin'], [3, 'kill -9: the kernel closes the writer\'s open'], [3, 'needle_ocb_free() sends STOP: the needle halts']],
     see: ['rm_needle: writer closed; pin stopped and latched', 'HALT (STOP from QNX)'] },
   { id: 'frozen', who: 'rig', chip: 'Writer frozen', step: 'step 13', stop: 6.5,
@@ -231,11 +244,11 @@ const SCEN = [
   { id: 'guard', who: 'guard', chip: 'The guard stops at the target depth', step: 'full Puncture', stop: 9.0,
     why: 'In the full system the writer is Puncture\'s guard. It reads every force sample on a 1 ms tick, takes the jump in force as contact, counts depth from there and writes STOP at the target depth, 5 mm past contact. It would stop sooner on an obstruction, the force ceiling or a lost signal. Shown at the same speed for comparison.',
     ev: [[2, 'CONTACT: depth counts from here'], [4.5, 'the target depth, 5 mm past contact'], [4.5, 'the guard writes STOP']],
-    see: ['guard: STOP (target depth reached); ... mm past contact', 'HALT (STOP from QNX)'] },
+    see: ['PASS guard_killed: ... next run: target depth reached', 'HALT (STOP from QNX); tip 4.86 mm past first touch'] },
   { id: 'none', who: 'timer', chip: 'Nobody watches the skin', step: 'step 12 with -t 5', stop: 10.0,
-    why: 'rm_smoke drives on a timer and knows nothing about skin. Run for 5 s, it passes the target depth and stops only when its time is up, 6 mm past contact. This is the gap the guard fills.',
-    ev: [[2, 'CONTACT: the tip touches the skin'], [4.5, 'the target depth passes; nobody acts'], [5, 'the timer ends: rm_smoke writes STOP']],
-    see: ['CONTACT: the tip touches the skin', 'HALT (STOP from QNX); tip ... mm past first touch'] }
+    why: 'rm_smoke drives on a timer and knows nothing about skin. Run for 5 s, it passes the target depth, the rig flags a missed stop, and the needle stops only when the time is up, about 6 mm past contact. This is the gap the guard fills.',
+    ev: [[2, 'CONTACT: the tip touches the skin'], [4.5, 'the target depth passes; nobody acts'], [5, 'MISSED STOP, then the timer ends: rm_smoke writes STOP']],
+    see: ['MISSED STOP: the tip passed the no-go depth (6.0 mm past first touch)', 'HALT (STOP from QNX); tip ... mm past first touch'] }
 ];
 
 /* fake_rig.py's skin: 0 in the air, then K x depth^N counts past first touch (no drop) */
@@ -340,7 +353,7 @@ function choose(s, go) {
 $('play').addEventListener('click', play);
 
 /* ---- steps ---- */
-const KEY = 'dms-companion-steps-v1';
+const KEY = 'failsafe-companion-steps-v1';
 let done = [];
 try { done = JSON.parse(localStorage.getItem(KEY) || '[]'); } catch (e) { done = []; }
 const save = () => { try { localStorage.setItem(KEY, JSON.stringify(done)); } catch (e) {} };
@@ -362,20 +375,29 @@ function progress() {
 $('reset').addEventListener('click', () => { done = []; save(); [...$('steps').querySelectorAll('input')].forEach(b => { b.checked = false; }); progress(); });
 progress();
 
-/* ---- video chapters ---- */
-const mmss = s => `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
-$('vid-note').textContent = VIDEO_URL ? 'Jump to the part you are on.' : 'The walkthrough video is being recorded; its chapters will link here.';
-$('chap').innerHTML = CHAPTERS.map(() => '<li><span class="at"></span><span class="lab"></span></li>').join('');
-[...$('chap').children].forEach((li, i) => {
-  const c = CHAPTERS[i], at = li.querySelector('.at'), lab = li.querySelector('.lab');
-  if (c.at == null) { at.textContent = 'to come'; at.classList.add('none'); lab.textContent = c.label; return; }
-  at.textContent = mmss(c.at);
-  if (VIDEO_URL) {
-    const a = document.createElement('a');
-    a.href = VIDEO_URL + (VIDEO_URL.includes('?') ? '&' : '?') + 't=' + c.at;
-    a.textContent = c.label; lab.appendChild(a);
-  } else lab.textContent = c.label;
+/* ---- video chapters: each one seeks the video to its start ---- */
+const vid = $('vid');
+const mmss = s => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`;
+$('chap').innerHTML = CHAPTERS.map(() => '<li><button type="button"><span class="at"></span><span><span class="lab"></span><span class="st"></span></span></button></li>').join('');
+const chapBtns = [...$('chap').querySelectorAll('button')];
+chapBtns.forEach((b, i) => {
+  const c = CHAPTERS[i];
+  b.querySelector('.at').textContent = mmss(c.at);
+  b.querySelector('.lab').textContent = c.label;
+  b.querySelector('.st').textContent = c.step === 'links' ? 'where to find the codelab, this page and the code' : `codelab ${c.step}`;
+  b.setAttribute('aria-label', `Play from ${mmss(c.at)}: ${c.label}`);
+  b.addEventListener('click', () => {
+    const go = () => { vid.currentTime = c.at; const p = vid.play(); if (p && p.catch) p.catch(() => {}); };
+    if (vid.readyState >= 1) go(); else { vid.addEventListener('loadedmetadata', go, { once: true }); vid.load(); }
+  });
 });
+const markChapter = () => {
+  let k = 0;
+  CHAPTERS.forEach((c, i) => { if (vid.currentTime + 0.05 >= c.at) k = i; });
+  chapBtns.forEach((b, i) => b.setAttribute('aria-current', String(i === k && (vid.currentTime > 0 || !vid.paused))));
+};
+vid.addEventListener('timeupdate', markChapter);
+vid.addEventListener('seeked', markChapter);
 
 choose(SCEN[0], false);
 }
