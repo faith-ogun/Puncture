@@ -3,459 +3,452 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Puncture rig simulator (browser preview)</title>
+<title>Try Puncture's rig in your browser</title>
+<meta name="description" content="Puncture runs on QNX 8.0, and on the real rig QNX makes every decision. This page lets anyone try the rig without installing QNX: a small JavaScript copy of the guard's rules stands in for QNX here.">
 <link rel="icon" type="image/png" href="puncture-mark.png">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Figtree:wght@400;500;600;700;800;900&display=swap" rel="stylesheet">
 <style>
-:root {
-  --accent: #0045BB; --accent-ink: #00317F; --accent-tint: #E8EEFA;
-  --bg: #f3f4fa; --card: #ffffff; --ink: #151a33; --muted: #5b6283; --line: #e2e5f1;
-  --green: #16a34a; --green-tint: #e7f7ec; --amber: #d97706; --amber-tint: #fff3df;
-  --blue: #2f6bea; --blue-tint: #e8f0ff; --red: #dc2626; --red-tint: #fdeaea;
-  --violet: #7c3aed; --violet-tint: #f1ebff; --teal: #0f8a8f; --teal-tint: #e3f5f5;
-  --skin: #efb8a0; --skin-dark: #d98f74;
-  --radius: 18px; --shadow: 0 1px 2px rgba(20,26,51,.05), 0 6px 24px rgba(20,26,51,.06);
-  --mono: ui-monospace, "SFMono-Regular", Menlo, Consolas, monospace;
-}
-* { box-sizing: border-box; }
-html, body { margin: 0; }
-body {
-  font-family: Figtree, system-ui, -apple-system, "Segoe UI", sans-serif;
-  font-size: 17px; line-height: 1.5; color: var(--ink); background: var(--bg);
-  -webkit-font-smoothing: antialiased;
-}
-.wrap { max-width: 1680px; margin: 0 auto; padding: 22px clamp(12px, 2.4vw, 36px) 40px; }
+/*
+VOICE   a lab bench: calm, exact, one outcome at a time
+IDEA    the rig and its force trace as the two stars; one button to run, one line to say why it stopped
+COLOUR  white ground, Puncture's logo blue #0045BB (as the codelab companion), orange for faults, violet for the hard layer,
+        green, amber and red for the outcome of a run
+TYPE    Figtree 800 headings, Figtree 17px body, the system monospace for the rig's LCD and the commands
+LAYOUT  blue title band with the QNX framing; Run beside the result; the rig and the chart; the next run's set-up; folds
+*/
+:root{color-scheme:light;
+  --bg:#ffffff;--ink:#151827;--muted:#50566d;--line:#e1e4ef;--panel:#f6f7fc;
+  --blue:#0045BB;--blue-ink:#00317F;--blue-t:#e6edfa;
+  --rig:#c2410c;--rig-t:#fff0e8;
+  --violet:#6d28d9;--violet-t:#f1ebff;
+  --green:#15803d;--green-t:#e6f5eb;
+  --amber:#b45309;--amber-t:#fff4df;
+  --red:#dc2626;--red-t:#fdeaea;
+  --mono:ui-monospace,"SFMono-Regular",Menlo,Consolas,monospace}
+*{box-sizing:border-box;min-width:0}
+html,body{margin:0}
+body{background:var(--bg);color:var(--ink);font:17px/1.55 Figtree,system-ui,-apple-system,"Segoe UI",sans-serif;overflow-x:clip;-webkit-font-smoothing:antialiased}
+h1,h2,h3{font-weight:800;line-height:1.08;text-wrap:balance;margin:0}
+h1{font-size:clamp(28px,3.6vw,40px)}
+h2{font-size:19px;line-height:1.25}
+h3{font-size:17px;font-weight:700;margin:0 0 6px}
+p{margin:0 0 12px}
+a{color:var(--blue)}
+code,pre{font-family:var(--mono);font-size:15px}
+code{overflow-wrap:anywhere}
+.wrap{max-width:1240px;margin:0 auto}
+.band{padding:clamp(22px,3vw,40px) max(5vw,16px)}
+svg.i{width:20px;height:20px;flex:none;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+button:focus-visible,a:focus-visible,summary:focus-visible{outline:3px solid var(--blue);outline-offset:2px}
+.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
 
-/* header */
-header.top { display: flex; flex-wrap: wrap; align-items: center; gap: 14px 22px; margin-bottom: 18px; }
-.brand { display: flex; align-items: center; gap: 14px; min-width: 0; }
-.brand .logo { height: 48px; width: auto; display: block; flex: none; }
-.brand .mark { width: 54px; height: 54px; border-radius: 14px; background: #fff; border: 1px solid var(--line); display: grid; place-items: center; flex: none; box-shadow: var(--shadow); }
-.brand .mark img { width: 44px; height: 44px; display: block; }
-.brand h1 { margin: 0; font-size: clamp(26px, 3vw, 34px); font-weight: 900; letter-spacing: -0.02em; line-height: 1.1; }
-.brand h1 span { color: var(--accent); }
-.brand p { margin: 2px 0 0; color: var(--muted); font-size: 17px; }
-.chips { display: flex; flex-wrap: wrap; gap: 8px; margin-left: auto; }
-.chip { display: inline-flex; align-items: center; gap: 8px; padding: 7px 12px; border-radius: 999px; font-size: 15px; font-weight: 600; background: var(--card); border: 1px solid var(--line); max-width: 100%; overflow-wrap: anywhere; }
-.chip .dot { width: 10px; height: 10px; border-radius: 50%; background: #a4a9c3; flex: none; }
-.chip.ok .dot { background: var(--green); box-shadow: 0 0 0 4px var(--green-tint); }
-.chip.bad { background: var(--red-tint); border-color: #f6c7c7; color: #8f1d1d; }
-.chip.bad .dot { background: var(--red); }
-.chip.idle { color: var(--muted); }
-.chip svg { width: 18px; height: 18px; flex: none; }
-button.chip { cursor: pointer; font: inherit; font-size: 15px; font-weight: 600; color: inherit; }
-button.chip[aria-pressed="true"] { background: var(--accent-tint); border-color: #C2D2F0; color: var(--accent-ink); }
+/* the title band, as the codelab companion's */
+.top{background:#0045BB;color:#fff;padding-top:clamp(18px,2.2vw,30px);padding-bottom:clamp(20px,2.4vw,32px)}
+.top .bar{display:flex;flex-wrap:wrap;align-items:center;gap:14px 24px;margin-bottom:14px}
+.top .plate{display:inline-flex;align-items:center;background:#fff;border-radius:14px;padding:9px 15px;box-shadow:0 6px 20px rgba(0,20,60,.22)}
+.top .plate img{height:clamp(34px,3.6vw,42px);width:auto;display:block}
+.links{display:flex;flex-wrap:wrap;gap:10px;margin-left:auto}
+.lk{display:inline-flex;align-items:center;gap:8px;min-height:44px;padding:8px 16px;border-radius:999px;border:1.5px solid rgba(255,255,255,.6);color:#fff;text-decoration:none;font:600 16px/1.2 Figtree,system-ui,sans-serif}
+.lk:hover{background:rgba(255,255,255,.12)}
+.lk.film{background:#fff;border-color:#fff;color:#0045BB}
+.lk.film:hover{background:#e6edfa}
+.top a:focus-visible{outline-color:#fff}
+.lead{max-width:92ch;font-size:18px;margin:10px 0 0}
+.lead b{font-weight:800}
 
-.notice { display: none; align-items: flex-start; gap: 12px; padding: 12px 16px; margin-bottom: 18px; border-radius: 14px; background: var(--accent-tint); border: 1px solid #CCD9F2; color: var(--accent-ink); }
-.notice.show { display: flex; }
-.notice svg { width: 22px; height: 22px; flex: none; margin-top: 2px; stroke: var(--accent); }
-code, .code { font-family: var(--mono); font-size: 15px; background: rgba(0,69,187,.08); padding: 1px 6px; border-radius: 6px; overflow-wrap: anywhere; }
+/* the lab: Run beside the result, the stage, the next run's set-up, the folds */
+.lab{padding-top:clamp(16px,2vw,24px)}
+.runrow{display:grid;grid-template-columns:auto minmax(0,1fr);gap:14px 18px;align-items:center;margin-bottom:18px}
+.act{display:flex;gap:10px;align-items:center}
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:10px;min-height:52px;padding:10px 20px;border-radius:12px;border:1.5px solid transparent;font:800 18px/1 Figtree,system-ui,sans-serif;cursor:pointer;white-space:nowrap}
+.btn svg.i{width:22px;height:22px}
+.run{background:#0045BB;color:#fff;min-width:9.4em}
+.run:hover{background:var(--blue-ink)}
+.run:disabled{background:var(--blue-t);color:var(--blue-ink);cursor:default}
+.run .dot{display:none;width:10px;height:10px;border-radius:50%;background:currentColor;animation:pulse 1.2s ease-in-out infinite}
+.run:disabled .dot{display:inline-block}
+.run:disabled svg{display:none}
+@keyframes pulse{50%{opacity:.25}}
+.stopb{background:var(--red);color:#fff}
+.stopb:hover{background:#b91c1c}
+.stopb.pressed{transform:translateY(2px)}
+.ghost{background:transparent;color:var(--ink);border-color:var(--line);font-weight:600;font-size:17px}
+.ghost:hover{background:var(--panel)}
 
-/* cards */
-.card { background: var(--card); border-radius: var(--radius); box-shadow: var(--shadow); border: 1px solid var(--line); padding: 18px 20px; min-width: 0; }
-.card h2 { display: flex; align-items: center; gap: 10px; margin: 0 0 12px; font-size: 19px; font-weight: 800; letter-spacing: -0.01em; }
-.tile { width: 32px; height: 32px; border-radius: 10px; display: grid; place-items: center; flex: none; }
-.tile svg { width: 19px; height: 19px; }
-.t-accent { background: var(--accent-tint); } .t-accent svg { stroke: var(--accent); }
-.t-amber { background: var(--amber-tint); } .t-amber svg { stroke: var(--amber); }
-.t-red { background: var(--red-tint); } .t-red svg { stroke: var(--red); }
-.t-violet { background: var(--violet-tint); } .t-violet svg { stroke: var(--violet); }
-.t-teal { background: var(--teal-tint); } .t-teal svg { stroke: var(--teal); }
-.t-green { background: var(--green-tint); } .t-green svg { stroke: var(--green); }
-.t-blue { background: var(--blue-tint); } .t-blue svg { stroke: var(--blue); }
-.sub { color: var(--muted); font-size: 15px; margin: 0; }
-svg.i { fill: none; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.result{display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:4px 14px;align-items:center;padding:12px 14px 12px 12px;border-radius:16px;border:1px solid var(--line);background:var(--panel);min-height:74px}
+.ricon{width:48px;height:48px;border-radius:12px;display:grid;place-items:center;background:#fff;color:var(--tone,var(--blue))}
+.ricon svg.i{width:26px;height:26px}
+.rtitle{font-size:21px;font-weight:800;line-height:1.2}
+.rsub{color:var(--muted);font-variant-numeric:tabular-nums}
+.whybtn{display:inline-flex;align-items:center;gap:6px;min-height:44px;padding:8px 12px 8px 14px;border-radius:10px;border:1.5px solid var(--line);background:#fff;color:var(--ink);font:600 16px/1 Figtree,system-ui,sans-serif;cursor:pointer}
+.whybtn svg.i{width:18px;height:18px;transition:transform .15s}
+.whybtn[aria-expanded="true"] svg.i{transform:rotate(180deg)}
+.whytext{grid-column:1/-1;margin:8px 0 2px;padding-top:10px;border-top:1px solid rgba(21,24,39,.1);max-width:110ch}
+.result.t-green{--tone:var(--green);background:var(--green-t);border-color:#c3e5cf}
+.result.t-violet{--tone:var(--violet);background:var(--violet-t);border-color:#dccdfb}
+.result.t-red{--tone:var(--red);background:var(--red-t);border-color:#f5c9c9}
+.result.t-amber{--tone:var(--amber);background:var(--amber-t);border-color:#f3d9a8}
+.result.t-blue{--tone:var(--blue);background:var(--blue-t);border-color:#c9d7f2}
+.rmiss{color:var(--red);font-weight:700}
 
-/* layout */
-.hero { display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 8fr); gap: 18px; margin-bottom: 18px; }
-.right { display: grid; gap: 18px; min-width: 0; align-content: start; }
-.trio { display: grid; grid-template-columns: minmax(0, 1.35fr) minmax(0, 1fr); gap: 18px; }
-.controls { display: grid; grid-template-columns: minmax(200px, .7fr) minmax(0, 1.6fr) minmax(0, 2fr); gap: 18px; margin-bottom: 18px; }
-.lower { display: grid; grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr); gap: 18px; }
+.stage{display:grid;grid-template-columns:minmax(0,11fr) minmax(0,14fr);gap:18px;align-items:stretch}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:16px;padding:16px;display:flex;flex-direction:column}
+.cardhead{display:flex;flex-wrap:wrap;align-items:center;gap:8px 14px;margin-bottom:8px}
+.cardhead .aside{margin-left:auto}
+.skinnow{flex-basis:100%;margin-top:-6px;font-size:15px;color:var(--muted)}
+.state{display:inline-flex;align-items:center;gap:8px;padding:5px 12px;border-radius:999px;background:#fff;border:1px solid var(--line);font:600 15px/1.2 var(--mono);letter-spacing:.03em;white-space:nowrap}
+.state i{width:12px;height:12px;border-radius:50%;background:#9aa0bb;flex:none}
+.state[data-led="green"] i{background:#22c55e;box-shadow:0 0 0 3px rgba(34,197,94,.22)}
+.state[data-led="amber"] i{background:#f59e0b;box-shadow:0 0 0 3px rgba(245,158,11,.22)}
+.state[data-led="blue"] i{background:#3b82f6;box-shadow:0 0 0 3px rgba(59,130,246,.22)}
+.state[data-led="red"] i{background:#ef4444;box-shadow:0 0 0 3px rgba(239,68,68,.25)}
 
 /* the rig drawing */
-.rigcard { display: flex; flex-direction: column; }
-.rigsvg { width: 100%; height: auto; display: block; }
-.rigsvg text { font-family: Figtree, system-ui, sans-serif; font-size: 15px; font-weight: 600; fill: #6a7192; }
-.legend { display: none; flex-wrap: wrap; gap: 6px 14px; margin-top: 6px; color: var(--muted); font-size: 15px; }
-.legend i { display: inline-block; width: 12px; height: 12px; border-radius: 4px; margin-right: 6px; vertical-align: -1px; }
-#ledglow { transition: fill .15s; }
-.ripple { fill: none; stroke-width: 3; opacity: 0; transform-box: fill-box; transform-origin: center; }
-.ripple.go { animation: ripple .9s ease-out; }
-@keyframes ripple { 0% { opacity: .95; transform: scale(.2); } 100% { opacity: 0; transform: scale(2.6); } }
-.flow { stroke-dasharray: 6 8; }
-.flow.on { animation: flow .6s linear infinite; }
-@keyframes flow { to { stroke-dashoffset: -14; } }
-#svgbtn { cursor: pointer; }
+.rigsvg{width:100%;height:auto;display:block}
+.rigsvg text{font-family:Figtree,system-ui,sans-serif;font-size:var(--lfs,16px);font-weight:600;fill:#5f6688}
+.rigsvg text.big{font-size:var(--bfs,16px)}
+.rigsvg text.tag{font-size:min(var(--bfs,16px),20px)}
+.rigcard.small .rigsvg text.lbl{display:none}
+.legend{display:none;flex-wrap:wrap;gap:4px 14px;margin-top:8px;color:var(--muted);font-size:15px}
+.rigcard.small .legend{display:flex}
+.legend i{display:inline-block;width:12px;height:12px;border-radius:4px;margin-right:6px;vertical-align:-1px}
+.legend i.dash{width:18px;height:3px;border-radius:2px;vertical-align:4px}
+.flow{stroke-dasharray:6 8}
+.flow.on{animation:flow .6s linear infinite}
+@keyframes flow{to{stroke-dashoffset:-14}}
+#svgbtn{cursor:pointer}
 
-/* chart */
-.chartcard h2 .right-legend { margin-left: auto; display: flex; flex-wrap: wrap; gap: 4px 14px; font-size: 15px; font-weight: 600; color: var(--muted); }
-.right-legend i { display: inline-block; width: 14px; height: 3px; border-radius: 2px; margin-right: 6px; vertical-align: 4px; }
-.canvasbox { position: relative; width: 100%; height: clamp(230px, 30vw, 330px); }
-.canvasbox.piezo { height: 84px; margin-top: 6px; }
-canvas { width: 100%; height: 100%; display: block; }
+/* the chart */
+.key{display:flex;flex-wrap:wrap;gap:4px 14px;font-size:15px;font-weight:600;color:var(--muted)}
+.key i{display:inline-block;width:16px;height:3px;border-radius:2px;margin-right:6px;vertical-align:4px}
+.canvasbox{position:relative;flex:1 1 auto;min-height:300px}
+canvas{position:absolute;inset:0;width:100%;height:100%;display:block}
+.read{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px 16px;margin:10px 0 0;padding-top:10px;border-top:1px solid var(--line)}
+.read div{min-width:0}
+.read dt{font-size:15px;color:var(--muted)}
+.read dd{margin:0;font-size:15px;color:var(--muted);white-space:nowrap}
+.read dd b{font-size:24px;font-weight:800;color:var(--ink);font-variant-numeric:tabular-nums}
 
-/* LED and LCD */
-.ledrow { display: flex; align-items: center; gap: 16px; }
-.led { width: 58px; height: 58px; border-radius: 50%; flex: none; background: #c9cbd6; box-shadow: inset 0 -4px 8px rgba(0,0,0,.18); transition: background .15s, box-shadow .15s; }
-.led.green { background: radial-gradient(circle at 35% 30%, #b9f8cc, #22c55e 55%, #15803d); box-shadow: 0 0 22px 6px rgba(34,197,94,.45); }
-.led.amber { background: radial-gradient(circle at 35% 30%, #ffe3a8, #f59e0b 55%, #b45309); box-shadow: 0 0 22px 6px rgba(245,158,11,.45); }
-.led.blue { background: radial-gradient(circle at 35% 30%, #c4d7ff, #3b82f6 55%, #1d4ed8); box-shadow: 0 0 22px 6px rgba(59,130,246,.45); }
-.led.red { background: radial-gradient(circle at 35% 30%, #ffc4c4, #ef4444 55%, #b91c1c); box-shadow: 0 0 22px 6px rgba(239,68,68,.5); }
-.ledtext b { display: block; font-size: 22px; font-weight: 800; line-height: 1.2; }
-.ledtext span { font-size: 15px; color: var(--muted); }
-.panel { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 16px; align-items: center; margin-top: 16px; padding-top: 16px; border-top: 1px solid var(--line); }
-.lcd { background: #2f5d1e; border-radius: 10px; padding: 10px 12px; box-shadow: inset 0 2px 6px rgba(0,0,0,.35); border: 3px solid #1d2a14; }
-.lcd div { font-family: var(--mono); font-size: 17px; color: #d6f5a8; letter-spacing: .08em; white-space: pre; overflow: hidden; text-shadow: 0 0 6px rgba(214,245,168,.45); }
-.ledkey { display: flex; flex-wrap: wrap; gap: 4px 12px; margin-top: 12px; font-size: 15px; color: var(--muted); }
-.ledkey i { display: inline-block; width: 10px; height: 10px; border-radius: 50%; margin-right: 5px; }
+/* chips, as the codelab companion's */
+.chip{display:inline-flex;align-items:center;gap:8px;min-height:44px;padding:8px 12px 8px 14px;border-radius:999px;border:1.5px solid var(--line);background:var(--bg);color:var(--ink);font:600 16px/1.2 Figtree,system-ui,sans-serif;cursor:pointer}
+.chip > span:not(.sw){color:var(--ink)}
+.chip.fault{color:var(--rig)}
+.chip.layer{color:var(--violet)}
+.chip.clock{color:var(--blue);padding-right:14px}
+.chip.fault[aria-pressed="true"]{background:var(--rig-t);border-color:currentColor}
+.chip.layer[aria-pressed="true"]{background:var(--violet-t);border-color:currentColor}
+.chip.clock[aria-pressed="true"]{background:var(--blue-t);border-color:currentColor}
+.sw{position:relative;width:30px;height:18px;border-radius:99px;background:#d3d7e4;flex:none;transition:background .15s}
+.sw::after{content:"";position:absolute;top:3px;left:3px;width:12px;height:12px;border-radius:50%;background:#fff;box-shadow:0 1px 2px rgba(0,0,0,.25);transition:left .15s}
+.chip[aria-pressed="true"] .sw{background:currentColor}
+.chip[aria-pressed="true"] .sw::after{left:15px}
 
-/* why it stopped */
-.why { display: flex; gap: 14px; align-items: flex-start; }
-.why .big { width: 52px; height: 52px; border-radius: 14px; display: grid; place-items: center; flex: none; }
-.why .big svg { width: 28px; height: 28px; }
-.why h3 { margin: 0 0 4px; font-size: 22px; font-weight: 800; line-height: 1.2; }
-.why p { margin: 0; }
-.why .meta { margin-top: 8px; font-size: 15px; color: var(--muted); }
-.pill { display: inline-block; padding: 2px 10px; border-radius: 999px; font-size: 15px; font-weight: 700; }
-.pill.red { background: var(--red-tint); color: #a11d1d; }
-.pill.blue { background: var(--blue-tint); color: #1d4ed8; }
-.pill.amber { background: var(--amber-tint); color: #92400e; }
-.pill.green { background: var(--green-tint); color: #166534; }
+/* the next run's set-up */
+.setup{margin-top:18px;display:flex;flex-wrap:wrap;align-items:center;gap:12px 32px}
+.group{display:flex;flex-wrap:wrap;align-items:center;gap:8px 10px}
+.glabel{font-size:15px;font-weight:700;color:var(--muted);margin-right:2px}
+.seg{display:inline-flex;flex-wrap:wrap;gap:4px;padding:4px;border-radius:14px;background:var(--panel);border:1.5px solid var(--line)}
+.seg button{min-height:40px;padding:6px 14px;border:1.5px solid transparent;border-radius:10px;background:transparent;color:var(--ink);font:600 16px/1.2 Figtree,system-ui,sans-serif;cursor:pointer}
+.seg button:hover{background:#fff}
+.seg button[aria-pressed="true"]{background:#fff;border-color:var(--blue);color:var(--blue);box-shadow:0 1px 3px rgba(20,24,39,.1)}
+.hint{flex-basis:100%;margin:0;font-size:15px;color:var(--muted);min-height:3em;max-width:120ch}
 
-/* readouts */
-.readouts { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
-.ro { background: var(--bg); border-radius: 12px; padding: 10px 12px; min-width: 0; }
-.ro span { display: block; font-size: 15px; color: var(--muted); }
-.ro b { font-size: clamp(22px, 2vw, 28px); font-weight: 800; font-variant-numeric: tabular-nums; }
-.ro small { font-size: 15px; color: var(--muted); font-weight: 600; }
-.says { margin-top: 12px; font-size: 15px; color: var(--muted); overflow-wrap: anywhere; }
-.says b { color: var(--accent-ink); font-family: var(--mono); font-weight: 700; white-space: nowrap; }
+/* folds */
+.folds{margin-top:22px;border-top:1px solid var(--line)}
+details.fold{border-bottom:1px solid var(--line)}
+details.fold summary{list-style:none;cursor:pointer;display:flex;flex-wrap:wrap;align-items:center;gap:4px 12px;min-height:56px;padding:12px 4px;font-size:19px;font-weight:700}
+details.fold summary::-webkit-details-marker{display:none}
+details.fold summary svg.i{color:var(--muted);transition:transform .15s}
+details.fold[open] summary svg.i{transform:rotate(90deg)}
+.sumnote{font-size:15px;font-weight:600;color:var(--muted)}
+.foldbody{display:grid;grid-template-columns:minmax(0,1.15fr) minmax(0,1fr);gap:28px;padding:2px 4px 24px}
+.foldbody pre{margin:6px 0 0;padding:12px 14px;background:var(--panel);border:1px solid var(--line);border-radius:12px;line-height:1.6;white-space:pre-wrap;overflow-wrap:anywhere}
+.foldbody pre .c{color:var(--muted)}
+.tablebox{overflow-x:auto}
+table{width:100%;border-collapse:collapse;font-size:17px;font-variant-numeric:tabular-nums}
+th{text-align:left;font-size:15px;color:var(--muted);font-weight:700;padding:6px 8px;border-bottom:1px solid var(--line)}
+td{padding:8px;border-bottom:1px solid var(--line);vertical-align:top}
+td.miss{color:var(--red);font-weight:700}
+.rules td:first-child{font-weight:700;white-space:nowrap}
+.tallies{list-style:none;margin:0 0 14px;padding:0;display:flex;flex-wrap:wrap;gap:6px 22px}
+.tallies b{font-variant-numeric:tabular-nums}
+.empty{color:var(--muted);font-size:15px;padding:8px 0}
+.log{max-height:360px;overflow-y:auto;font-size:15px;margin:0;padding:0;list-style:none}
+.log li{display:flex;gap:10px;padding:5px 0;border-bottom:1px dashed var(--line)}
+.log li time{font-family:var(--mono);color:var(--muted);flex:none;min-width:66px}
+.log li span{overflow-wrap:anywhere}
+.log li.fault span{color:#9a3412;font-weight:600}
+.log li.halt span{color:#a11d1d;font-weight:700}
+.log li.guard span{color:var(--blue-ink);font-weight:700}
+.log li.event span{color:var(--violet);font-weight:700}
 
-/* controls */
-.bigstop { width: 132px; height: 132px; border-radius: 50%; border: 0; cursor: pointer; display: block; margin: 4px auto 12px;
-  background: radial-gradient(circle at 35% 30%, #ff8a8a, #e11d1d 60%, #9b1111); color: #fff; font: 900 28px Figtree, system-ui, sans-serif; letter-spacing: .06em;
-  box-shadow: 0 10px 0 #7a0d0d, 0 16px 30px rgba(220,38,38,.35); transition: transform .08s, box-shadow .08s; }
-.bigstop:active, .bigstop.pressed { transform: translateY(8px); box-shadow: 0 2px 0 #7a0d0d, 0 6px 14px rgba(220,38,38,.3); }
-.bigstop:focus-visible, .opt:focus-visible, .fault:focus-visible, button.chip:focus-visible { outline: 3px solid var(--accent); outline-offset: 3px; }
-.opts { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
-.opt, .fault { text-align: left; font: inherit; color: inherit; background: var(--bg); border: 2px solid transparent; border-radius: 14px; padding: 12px 14px; cursor: pointer; display: flex; gap: 12px; align-items: flex-start; min-width: 0; }
-.opt:hover, .fault:hover { border-color: #CCD9F2; }
-.opt b, .fault b { display: block; font-size: 17px; font-weight: 700; line-height: 1.3; }
-.opt span.d, .fault span.d { display: block; font-size: 15px; color: var(--muted); line-height: 1.4; }
-.opt.on { background: var(--accent-tint); border-color: var(--accent); }
-.opt .badge { display: inline-block; margin-top: 6px; font-size: 15px; font-weight: 700; color: var(--accent-ink); }
-.opt .badge:empty { display: none; }
-.faults { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
-.fault .sw { margin-left: auto; flex: none; width: 44px; height: 26px; border-radius: 999px; background: #cfd3e4; position: relative; transition: background .15s; margin-top: 2px; }
-.fault .sw::after { content: ""; position: absolute; top: 3px; left: 3px; width: 20px; height: 20px; border-radius: 50%; background: #fff; box-shadow: 0 1px 3px rgba(0,0,0,.25); transition: left .15s; }
-.fault.on { background: var(--amber-tint); border-color: var(--amber); }
-.fault.on .sw { background: var(--amber); }
-.fault.on .sw::after { left: 21px; }
-.fault .txt { min-width: 0; }
-.fault.layer { width: 100%; margin-top: 10px; }
-.fault.layer.on { background: var(--violet-tint); border-color: var(--violet); }
-.fault.layer.on .sw { background: var(--violet); }
+.foot{border-top:1px solid var(--line);margin-top:28px}
+.foot p{font-size:15px;color:var(--muted);max-width:120ch}
 
-/* counts, runs and log */
-.counts { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 10px; margin-bottom: 18px; }
-.count { background: var(--card); border: 1px solid var(--line); border-radius: 14px; padding: 12px 14px; box-shadow: var(--shadow); min-width: 0; }
-.count span { display: flex; align-items: center; gap: 8px; font-size: 15px; color: var(--muted); font-weight: 600; }
-.count span i { width: 10px; height: 10px; border-radius: 3px; flex: none; }
-.count b { display: block; font-size: 30px; font-weight: 900; font-variant-numeric: tabular-nums; line-height: 1.2; }
-.tablebox { overflow-x: auto; }
-table { width: 100%; border-collapse: collapse; font-size: 16px; font-variant-numeric: tabular-nums; }
-th { text-align: left; font-size: 15px; color: var(--muted); font-weight: 700; padding: 6px 8px; border-bottom: 1px solid var(--line); white-space: nowrap; }
-td { padding: 8px; border-bottom: 1px solid var(--line); white-space: nowrap; }
-td.miss { color: var(--red); font-weight: 700; }
-.empty { color: var(--muted); font-size: 15px; padding: 10px 0; }
-.log { max-height: 330px; overflow-y: auto; font-size: 15px; margin: 0; padding: 0; list-style: none; }
-.log li { display: flex; gap: 10px; padding: 5px 0; border-bottom: 1px dashed var(--line); min-width: 0; }
-.log li time { font-family: var(--mono); color: var(--muted); flex: none; min-width: 66px; }
-.log li span { overflow-wrap: anywhere; min-width: 0; }
-.log li.fault span { color: #92400e; font-weight: 600; }
-.log li.halt span { color: #a11d1d; font-weight: 700; }
-.log li.guard span { color: #1d4ed8; font-weight: 700; }
-.log li.event span { color: var(--violet); font-weight: 700; }
-
-footer { margin-top: 22px; display: flex; flex-wrap: wrap; gap: 8px 24px; color: var(--muted); font-size: 15px; }
-footer b { color: var(--ink); }
-.toast { position: fixed; left: 50%; bottom: 20px; transform: translateX(-50%); background: #151a33; color: #fff; padding: 10px 16px; border-radius: 12px; font-size: 15px; opacity: 0; transition: opacity .2s; pointer-events: none; max-width: calc(100% - 24px); }
-.toast.show { opacity: 1; }
-
-.truth { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 12px 16px; align-items: start; padding: 18px 22px; margin-bottom: 18px; border-radius: var(--radius); background: var(--accent-tint); border: 1px solid #C2D2F0; }
-.truth .tile { width: 42px; height: 42px; background: #fff; }
-.truth .tile svg { width: 23px; height: 23px; stroke: var(--accent); }
-.truth h2 { margin: 2px 0 6px; font-size: 21px; font-weight: 800; letter-spacing: -0.01em; color: var(--accent-ink); }
-.truth p { margin: 0 0 8px; }
-.truth .cols { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 4px 28px; }
-.truth pre { margin: 4px 0 0; padding: 12px 14px; background: #fff; border: 1px solid var(--line); border-radius: 12px; font-family: var(--mono); font-size: 15px; line-height: 1.55; white-space: pre-wrap; overflow-wrap: anywhere; color: var(--ink); }
-.truth pre .c { color: var(--muted); }
-@media (max-width: 1280px) {
-  .controls { grid-template-columns: minmax(180px, .6fr) minmax(0, 1.6fr); }
-  .controls .faultcard { grid-column: 1 / -1; }
-  .faults { grid-template-columns: repeat(4, minmax(0, 1fr)); }
-  .counts { grid-template-columns: repeat(5, minmax(0, 1fr)); }
+@media (max-width:980px){
+  .runrow{grid-template-columns:minmax(0,1fr)}
+  .stage{grid-template-columns:minmax(0,1fr)}
+  .rigcard .rigsvg{max-width:560px;margin:0 auto}
+  .foldbody{grid-template-columns:minmax(0,1fr)}
+  .links{margin-left:0}
 }
-@media (max-width: 1120px) {
-  .hero { grid-template-columns: minmax(0, 1fr); }
-  .rigcard .rigsvg { max-width: 560px; margin: 0 auto; }
-  .faults { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+@media (max-width:620px){
+  .act{display:grid;grid-template-columns:1.35fr 1fr 1fr;gap:8px}
+  .btn{padding:10px 10px;font-size:17px;gap:8px;min-width:0}
+  .run{min-width:0}
+  .result{grid-template-columns:auto minmax(0,1fr)}
+  .whybtn{grid-column:1/-1;justify-self:start}
+  .card{padding:14px 12px}
+  .canvasbox{min-height:270px}
+  .read{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .seg{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));width:100%}
+  .group{width:100%}
+  .glabel{flex-basis:100%}
+  .lk{padding:8px 13px}
+  th,td{padding:7px 5px}
 }
-@media (max-width: 900px) {
-  .truth .cols { grid-template-columns: minmax(0, 1fr); }
-  .trio { grid-template-columns: minmax(0, 1fr); }
-  .controls { grid-template-columns: minmax(0, 1fr); }
-  .lower { grid-template-columns: minmax(0, 1fr); }
-  .counts { grid-template-columns: repeat(3, minmax(0, 1fr)); }
-  .chips { margin-left: 0; }
-}
-@media (max-width: 620px) {
-  .brand { flex-wrap: wrap; }
-  .brand .logo { height: 40px; }
-  .truth { grid-template-columns: minmax(0, 1fr); padding: 16px; }
-  .truth .tile { display: none; }
-  .legend { display: flex; }
-  th, td { white-space: normal; padding: 7px 5px; }
-  .panel { grid-template-columns: minmax(0, 1fr); }
-  .opts, .faults { grid-template-columns: minmax(0, 1fr); }
-  .counts { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-  .rigsvg text.lbl { display: none; }
-  .card { padding: 16px 14px; }
-  .chartcard h2 { flex-wrap: wrap; }
-  .chartcard h2 .right-legend { margin-left: 0; width: 100%; }
+@media (prefers-reduced-motion:reduce){
+  *,*::before,*::after{animation:none!important;transition:none!important}
 }
 </style>
 </head>
 <body>
-<div class="wrap">
-
-<header class="top">
-  <div class="brand">
-    <a href="https://puncture-qnx.web.app/" title="Puncture's website"><img class="logo" src="puncture-logo.png" alt="Puncture" width="163" height="48"></a>
-    <div>
-      <h1>Rig simulator <span>browser preview</span></h1>
-      <p>A needle that knows how deep it is: the rig and its physics, running in your browser.</p>
+<header class="band top">
+  <div class="wrap">
+    <div class="bar">
+      <a class="plate" href="https://puncture-qnx.web.app/"><img src="puncture-logo.png" alt="Puncture: back to the website" width="163" height="48"></a>
+      <nav class="links" aria-label="More about Puncture">
+        <a class="lk film" href="https://youtu.be/M592nwESWxA"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M10 8.5l5.5 3.5-5.5 3.5z"/></svg>Watch the film</a>
+        <a class="lk" href="https://puncture-qnx.web.app/"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3a14 14 0 0 1 0 18M12 3a14 14 0 0 0 0 18"/></svg>The website</a>
+        <a class="lk" href="https://github.com/faith-ogun/Puncture"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M8 6l-6 6 6 6M16 6l6 6-6 6"/></svg>The code</a>
+      </nav>
     </div>
-  </div>
-  <div class="chips">
-    <span class="chip idle" id="chipQnx"><span class="dot"></span><span id="chipQnxText">Stand-in guard starting</span></span>
-    <button class="chip" id="clockBtn" aria-pressed="false" title="Run the simulated clock at real time or three times faster"><svg class="i" viewBox="0 0 24 24" style="stroke:var(--accent)"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg><span id="clockText">Clock: real time</span></button>
-    <span class="chip" id="chipMode"><svg class="i" viewBox="0 0 24 24" style="stroke:var(--teal)"><path d="M10 14a5 5 0 0 0 7 0l3-3a5 5 0 0 0-7-7l-1 1M14 10a5 5 0 0 0-7 0l-3 3a5 5 0 0 0 7 7l1-1"/></svg><span id="chipModeText">Browser preview: no QNX here</span></span>
+    <h1>Try Puncture's rig in your browser</h1>
+    <p class="lead"><b>Puncture runs on QNX 8.0, and on the real rig QNX makes every decision.</b> Counted on 12 December: 15 of 15 depth runs stopped 5.00 mm past contact, and 13 of 13 fault tests passed.</p>
+    <p class="lead">This page lets anyone try the rig without installing QNX: a small JavaScript copy of the guard's rules stands in for QNX here.</p>
   </div>
 </header>
 
-<section class="truth" aria-labelledby="truthTitle">
-  <span class="tile"><svg class="i" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><path d="M12 8v5M12 16.5v.5"/></svg></span>
-  <div>
-    <h2 id="truthTitle">A stand-in plays QNX's guard here</h2>
-    <div class="cols">
+<main class="band lab">
+<div class="wrap">
+
+  <div class="runrow">
+    <div class="act">
+      <button class="btn run" id="runBtn" type="button"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 4.5l12 7.5-12 7.5z"/></svg><span class="dot" aria-hidden="true"></span><span id="runText">Run</span></button>
+      <button class="btn stopb" id="stopBtn" type="button" title="The rig's own stop button: it halts and latches the needle"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M7.9 2h8.2L22 7.9v8.2L16.1 22H7.9L2 16.1V7.9z"/></svg>Stop</button>
+      <button class="btn ghost" id="resetBtn" type="button" title="Needle back to the start, practice skin, every fault off, the tallies cleared"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5"/></svg>Reset</button>
+    </div>
+    <div class="result t-blue" id="result">
+      <span class="ricon" id="rIcon" aria-hidden="true"></span>
       <div>
-        <p>Everything runs in your browser. The rig's physics come from the real rig's force curves, and a small JavaScript stand-in follows the guard's own rules: it finds the skin by touch and stops the needle 5 mm past it, or sooner at the force ceiling, on a hard layer, when the signal is lost, or when there is no skin within reach. <b>QNX makes no decision on this page.</b></p>
+        <div class="rtitle" id="rTitle">Ready</div>
+        <div class="rsub" id="rSub">Press Run: the guard finds the skin by touch and stops the needle 5.00 mm past it.</div>
       </div>
-      <div>
-        <p>In Puncture itself, QNX 8.0 in QEMU makes every decision. To run it:</p>
-        <pre>python3 sim/rig_sim.py --open
+      <button class="whybtn" id="whyBtn" type="button" aria-expanded="false" aria-controls="whyText">Details<svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg></button>
+      <p class="whytext" id="whyText" hidden></p>
+    </div>
+  </div>
+  <p class="sr" id="announce" aria-live="polite"></p>
+
+  <section class="stage" aria-label="The rig and its force trace">
+    <div class="card rigcard" id="rigcard">
+      <div class="cardhead">
+        <h2>The rig</h2>
+        <span class="state aside" id="state" data-led="blue" title="The rig's LED and the first line of its LCD"><i></i><span id="stateText">WAITING TO START</span></span>
+        <span class="skinnow" id="skinNow">In the hoop: practice skin</span>
+      </div>
+      <svg class="rigsvg" id="rig" viewBox="0 0 520 480" role="img" aria-label="Side view of the simulated rig: a servo on a lab stand pushes a syringe needle down into silicone skin on a hoop, with a force sensor under one foot of the hoop">
+        <defs>
+          <linearGradient id="gRod" x1="0" x2="1"><stop offset="0" stop-color="#c9cee0"/><stop offset=".5" stop-color="#f3f5fb"/><stop offset="1" stop-color="#aeb4cb"/></linearGradient>
+          <linearGradient id="gBarrel" x1="0" x2="1"><stop offset="0" stop-color="#dfe5fb"/><stop offset=".45" stop-color="#ffffff"/><stop offset="1" stop-color="#c8d1f3"/></linearGradient>
+          <linearGradient id="gSkin" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#f6cdb9"/><stop offset="1" stop-color="#e3a185"/></linearGradient>
+          <radialGradient id="gPiezo" cx=".35" cy=".35" r=".8"><stop offset="0" stop-color="#fff1b8"/><stop offset=".6" stop-color="#d4a62a"/><stop offset="1" stop-color="#9a7414"/></radialGradient>
+          <linearGradient id="gWood" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#e2bf92"/><stop offset="1" stop-color="#b98a58"/></linearGradient>
+          <clipPath id="aboveSkin"><rect id="clipAbove" x="0" y="0" width="520" height="262"/></clipPath>
+        </defs>
+        <!-- the guard (here the JavaScript stand-in) and its link to the Uno -->
+        <rect x="404" y="20" width="108" height="66" rx="12" fill="#E8EEFA" stroke="#C2D2F0"/>
+        <text x="458" y="47" text-anchor="middle" class="big" style="fill:#00317F;font-weight:800">Guard</text>
+        <text x="458" y="71" text-anchor="middle" class="lbl" style="fill:#00317F">JS stand-in</text>
+        <path id="cable" class="flow" d="M458 86 V318" stroke="#0045BB" stroke-width="3" fill="none"/>
+        <!-- stand -->
+        <rect x="16" y="440" width="490" height="16" rx="5" fill="#d7dbeb"/>
+        <rect x="40" y="30" width="11" height="412" rx="4" fill="url(#gRod)"/>
+        <rect x="34" y="434" width="24" height="8" rx="2" fill="#b8bed6"/>
+        <!-- the Uno: its LED and stop button -->
+        <g id="uno">
+          <rect x="412" y="318" width="100" height="104" rx="10" fill="#0f8a8f"/>
+          <rect x="419" y="325" width="86" height="90" rx="6" fill="none" stroke="#8fd3d6" stroke-dasharray="3 4"/>
+          <text x="462" y="409" text-anchor="middle" class="big" style="fill:#e3f5f5;font-weight:800">Uno</text>
+          <circle id="ledglow" cx="438" cy="352" r="17" fill="rgba(59,130,246,.35)"/>
+          <circle id="svgled" cx="438" cy="352" r="10" fill="#3b82f6" stroke="#0b5e62" stroke-width="2"/>
+          <g id="svgbtn" role="button" aria-label="Stop button">
+            <rect x="468" y="338" width="30" height="30" rx="6" fill="#e9ecf5"/>
+            <circle id="svgbtncap" cx="483" cy="353" r="11" fill="#e11d1d" stroke="#8f1010" stroke-width="2"/>
+          </g>
+          <text x="438" y="388" text-anchor="middle" class="lbl" style="fill:#e3f5f5">LED</text>
+          <text x="483" y="388" text-anchor="middle" class="lbl" style="fill:#e3f5f5">stop</text>
+        </g>
+        <!-- the hoop's legs and the force sensor -->
+        <g id="legs">
+          <rect x="174" y="270" width="9" height="164" rx="3" fill="#cfe3f0" opacity=".9"/>
+          <rect x="286" y="262" width="8" height="172" rx="3" fill="#dfeaf2" opacity=".6"/>
+          <rect x="396" y="270" width="9" height="164" rx="3" fill="#cfe3f0" opacity=".9"/>
+          <rect x="170" y="430" width="17" height="6" rx="2" fill="#9fb7c9"/>
+          <rect x="392" y="430" width="17" height="6" rx="2" fill="#9fb7c9"/>
+          <rect x="282" y="430" width="16" height="6" rx="2" fill="#b7c8d6"/>
+        </g>
+        <g id="fsr">
+          <rect x="156" y="434" width="46" height="7" rx="2" fill="#2b2f45"/>
+          <circle id="fsrDot" cx="179" cy="437" r="9" fill="#2b2f45"/>
+          <circle id="fsrGlow" cx="179" cy="437" r="9" fill="#0045BB" opacity="0"/>
+          <path id="fsrLead" d="M202 438 H300 Q330 438 340 420 L412 396" stroke="#2b2f45" stroke-width="3" fill="none"/>
+          <g id="unplugTag" opacity="0">
+            <path d="M300 438 h14" stroke="#f6f7fc" stroke-width="6"/>
+            <rect x="252" y="394" width="128" height="30" rx="8" fill="#fdeaea" stroke="#f6c7c7"/>
+            <text x="316" y="415" text-anchor="middle" class="tag" style="fill:#a11d1d;font-weight:800">unplugged</text>
+          </g>
+        </g>
+        <!-- the servo and its arm -->
+        <g id="servo">
+          <rect x="51" y="0" width="64" height="44" rx="6" fill="#1f2440" id="servoBody"/>
+          <text x="83" y="0" text-anchor="middle" id="servoTxt" class="lbl">MG90S</text>
+        </g>
+        <g id="arm">
+          <line id="armOut" x1="0" y1="0" x2="0" y2="0" stroke="#9aa6d6" stroke-width="17" stroke-linecap="round"/>
+          <line id="armIn" x1="0" y1="0" x2="0" y2="0" stroke="url(#gBarrel)" stroke-width="12" stroke-linecap="round"/>
+          <circle id="shaft" cx="0" cy="0" r="8" fill="#f3f5fb" stroke="#1f2440" stroke-width="3"/>
+        </g>
+        <!-- the hoop: back rim, skin, tent -->
+        <ellipse id="rimBack" cx="290" cy="262" rx="118" ry="14" fill="none" stroke="url(#gWood)" stroke-width="7"/>
+        <ellipse id="skinTop" cx="290" cy="262" rx="114" ry="12" fill="url(#gSkin)" opacity=".92"/>
+        <path id="tent" d="" fill="url(#gSkin)" stroke="#d98f74" stroke-width="1.5" opacity=".95"/>
+        <ellipse id="hole" cx="290" cy="262" rx="5" ry="2" fill="#8c4a35" opacity="0"/>
+        <!-- the syringe and needle -->
+        <g id="syringe">
+          <line id="needleUnder" x1="290" y1="0" x2="290" y2="0" stroke="#7d869c" stroke-width="3" opacity=".35" stroke-linecap="round"/>
+          <g clip-path="url(#aboveSkin)">
+            <line id="needle" x1="290" y1="0" x2="290" y2="0" stroke="#7d869c" stroke-width="3" stroke-linecap="round"/>
+          </g>
+          <path id="hub" d="" fill="#9fb0e8" stroke="#5c6fc0" stroke-width="1.5"/>
+          <rect id="barrel" x="277" y="0" width="26" height="70" rx="5" fill="url(#gBarrel)" stroke="#8d9bd3" stroke-width="1.5"/>
+          <rect id="plunger" x="286" y="0" width="8" height="36" fill="#c9d1ef" stroke="#8d9bd3"/>
+          <rect id="thumb" x="272" y="0" width="36" height="7" rx="3" fill="#aab6e6"/>
+          <circle id="tie" cx="290" cy="0" r="5" fill="#1f2440"/>
+        </g>
+        <!-- front rim and the piezo -->
+        <path id="rimFront" d="" fill="none" stroke="url(#gWood)" stroke-width="8" stroke-linecap="round"/>
+        <circle id="piezo" cx="372" cy="272" r="10" fill="url(#gPiezo)" stroke="#8a6a12" stroke-width="1.5"/>
+        <g id="coin" opacity="0">
+          <ellipse id="coinBody" cx="290" cy="300" rx="26" ry="6" fill="#b9bfd3" stroke="#7a819c" stroke-width="1.5"/>
+          <text class="lbl" id="coinLbl" x="388" y="304" style="fill:#5b21b6">hard layer</text>
+        </g>
+        <line id="targetLine" x1="250" x2="330" y1="0" y2="0" stroke="#16a34a" stroke-width="2" stroke-dasharray="6 4" opacity="0"/>
+        <text class="lbl" id="targetLbl" x="246" y="0" text-anchor="end" style="fill:#166534" opacity="0">target</text>
+        <!-- labels -->
+        <text class="lbl" x="60" y="0" id="lblServo" text-anchor="start">servo</text>
+        <text class="lbl" x="318" y="236" id="lblSkin">skin in a hoop</text>
+        <text class="lbl" x="156" y="472">force sensor</text>
+        <text class="lbl" id="lblPiezo" x="372" y="300" text-anchor="middle">piezo</text>
+        <line id="limitLine" x1="255" x2="325" y1="0" y2="0" stroke="#d97706" stroke-width="1.5" stroke-dasharray="4 4" opacity=".8"/>
+        <text class="lbl" id="limitLbl" x="250" y="0" text-anchor="end" style="fill:#92400e">reach 57 mm</text>
+        <text class="lbl" x="512" y="474" text-anchor="end">drawn shorter above the skin</text>
+      </svg>
+      <div class="legend" aria-hidden="true">
+        <span><i style="background:#c8d1f3"></i>syringe</span>
+        <span><i style="background:#efb8a0"></i>skin</span>
+        <span><i style="background:#2b2f45"></i>force sensor</span>
+        <span><i style="background:#0f8a8f"></i>Uno</span>
+        <span><i class="dash" style="background:repeating-linear-gradient(90deg,#16a34a 0 4px,transparent 4px 7px)"></i>target</span>
+        <span><i class="dash" style="background:repeating-linear-gradient(90deg,#d97706 0 4px,transparent 4px 7px)"></i>reach 57 mm</span>
+      </div>
+    </div>
+
+    <div class="card chartcard">
+      <div class="cardhead">
+        <h2>Force on the sensor</h2>
+        <span class="key" aria-hidden="true"><span><i style="background:#0045BB"></i>force</span><span><i style="background:repeating-linear-gradient(90deg,#0f8a8f 0 5px,transparent 5px 8px)"></i>speed %</span></span>
+        <button class="chip clock aside" id="clockBtn" type="button" aria-pressed="false"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg><span id="clockText">Real time</span></button>
+      </div>
+      <div class="canvasbox"><canvas id="chart" role="img" aria-label="Force on the sensor and the needle's speed during the latest run"></canvas></div>
+      <dl class="read">
+        <div><dt>Force</dt><dd><b id="roForce">0</b> counts</dd></div>
+        <div><dt>Speed</dt><dd><b id="roSpeed">0</b> %</dd></div>
+        <div><dt>Below the start</dt><dd><b id="roTravel">0.0</b> mm</dd></div>
+        <div><dt>Past contact</dt><dd><b id="roDepth">-</b> mm</dd></div>
+      </dl>
+    </div>
+  </section>
+
+  <section class="setup" aria-label="Set up the next run">
+    <div class="group">
+      <span class="glabel" id="skinLabel">Skin</span>
+      <div class="seg" id="skins" role="group" aria-labelledby="skinLabel"></div>
+      <button class="chip layer" id="layerBtn" type="button" aria-pressed="false"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><ellipse cx="12" cy="15" rx="9" ry="3.5"/><path d="M3 15v-3c0-1.9 4-3.5 9-3.5s9 1.6 9 3.5v3M12 2v7"/></svg><span>Hard layer</span><span class="sw" aria-hidden="true"></span></button>
+    </div>
+    <div class="group">
+      <span class="glabel" id="faultLabel">Faults</span>
+      <div class="group" id="faults" role="group" aria-labelledby="faultLabel"></div>
+    </div>
+    <p class="hint" id="hint"></p>
+  </section>
+
+  <section class="folds">
+    <details class="fold">
+      <summary><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg>How the simulator works</summary>
+      <div class="foldbody">
+        <div>
+          <p>The rig's physics are ported from Puncture's simulated rig and shaped by the real rig's pushes into 3 mm silicone skin on 11 December: through air the sensor reads zero; past first touch the skin grips the needle and the force climbs for as long as it moves, with no drop.</p>
+          <p>The stand-in copies the stop rules of Puncture's guard (<code>qnx/guard/rules.c</code>) and counts depth the way the guard does, from the moment it feels the skin. On the real rig an AI planner sets the speed; here a fixed rule does: 80% in air, 40% after contact, slowing to 10% near the target. The rig keeps its own backstops: a 150 ms cut-out, the stop button, an 80 mm travel limit and a force ceiling of 1000.</p>
+          <p style="margin:0">To run Puncture with QNX deciding, the same rig page is in the repository:</p>
+          <pre>python3 sim/rig_sim.py --open
 <span class="c"># the page is at http://127.0.0.1:8600</span>
 <span class="c"># boot QNX in QEMU, then:</span>
 scripts/qnx-deploy.sh start
 scripts/qnx-deploy.sh run guardctl runs 5</pre>
+        </div>
+        <div>
+          <h3>The guard's stop rules</h3>
+          <div class="tablebox"><table class="rules">
+            <tbody>
+              <tr><td>Contact</td><td>the force, smoothed over 8 samples, rises 40 counts above rest; depth counts from here</td></tr>
+              <tr><td>Target depth</td><td>5.00 mm past contact: the normal end of a run</td></tr>
+              <tr><td>Force ceiling</td><td>a reading of 600 counts</td></tr>
+              <tr><td>Obstruction</td><td>the force climbing over 300 counts per mm, from 1 mm past contact</td></tr>
+              <tr><td>Signal lost</td><td>under 15 counts for over 100 ms, from 2 mm past contact</td></tr>
+              <tr><td>No skin within reach</td><td>no contact by 57 mm of travel</td></tr>
+              <tr><td>Run limit</td><td>45 s</td></tr>
+            </tbody>
+          </table></div>
+        </div>
       </div>
-    </div>
-  </div>
-</section>
+    </details>
+    <details class="fold" id="histFold">
+      <summary><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg>Run history and the rig's log <span class="sumnote" id="tally">0 runs, 0 missed stops</span></summary>
+      <div class="foldbody">
+        <div>
+          <ul class="tallies" id="tallies"></ul>
+          <div class="tablebox"><table><thead><tr><th>Run</th><th>Skin</th><th>Stopped by</th><th>Past contact</th><th>Tip in the skin</th></tr></thead><tbody id="runs"></tbody></table></div>
+          <div class="empty" id="runsEmpty">No runs yet.</div>
+        </div>
+        <div>
+          <h3>The rig's log</h3>
+          <ul class="log" id="log"></ul>
+        </div>
+      </div>
+    </details>
+  </section>
 
-<div class="notice" id="notice">
-  <svg class="i" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><path d="M12 8v5M12 16.5v.5"/></svg>
-  <div id="noticeText"></div>
 </div>
+</main>
 
-<section class="hero">
-  <div class="card rigcard">
-    <h2><span class="tile t-accent"><svg class="i" viewBox="0 0 24 24"><path d="M18 2l4 4M20 4l-9.5 9.5M14 4l6 6M12.5 5.5l6 6-7 7-6-6zM5.5 12.5L2 22l3-1"/></svg></span>The rig <span class="sub" style="margin-left:auto;font-weight:600" id="skinName">Practice skin</span></h2>
-    <svg class="rigsvg" id="rig" viewBox="0 0 520 480" role="img" aria-label="The simulated needle rig">
-      <defs>
-        <linearGradient id="gRod" x1="0" x2="1"><stop offset="0" stop-color="#c9cee0"/><stop offset=".5" stop-color="#f3f5fb"/><stop offset="1" stop-color="#aeb4cb"/></linearGradient>
-        <linearGradient id="gBarrel" x1="0" x2="1"><stop offset="0" stop-color="#dfe5fb"/><stop offset=".45" stop-color="#ffffff"/><stop offset="1" stop-color="#c8d1f3"/></linearGradient>
-        <linearGradient id="gSkin" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#f6cdb9"/><stop offset="1" stop-color="#e3a185"/></linearGradient>
-        <radialGradient id="gPiezo" cx=".35" cy=".35" r=".8"><stop offset="0" stop-color="#fff1b8"/><stop offset=".6" stop-color="#d4a62a"/><stop offset="1" stop-color="#9a7414"/></radialGradient>
-        <linearGradient id="gWood" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#e2bf92"/><stop offset="1" stop-color="#b98a58"/></linearGradient>
-        <clipPath id="aboveSkin"><rect id="clipAbove" x="0" y="0" width="520" height="262"/></clipPath>
-      </defs>
-      <!-- link to the guard (here the stand-in) -->
-      <rect x="404" y="22" width="108" height="62" rx="12" fill="#E8EEFA" stroke="#C2D2F0"/>
-      <text x="458" y="47" text-anchor="middle" style="fill:#00317F;font-weight:800">Guard</text>
-      <text x="458" y="69" text-anchor="middle" class="lbl" id="linkLbl" style="font-size:14px">stand-in</text>
-      <path id="cable" class="flow" d="M458 84 V318" stroke="#0045BB" stroke-width="3" fill="none"/>
-      <!-- stand -->
-      <rect x="16" y="440" width="490" height="16" rx="5" fill="#d7dbeb"/>
-      <rect x="40" y="30" width="11" height="412" rx="4" fill="url(#gRod)"/>
-      <rect x="34" y="434" width="24" height="8" rx="2" fill="#b8bed6"/>
-      <!-- the uno and its panel -->
-      <g id="uno">
-        <rect x="412" y="318" width="100" height="104" rx="10" fill="#0f8a8f"/>
-        <rect x="419" y="325" width="86" height="90" rx="6" fill="none" stroke="#8fd3d6" stroke-dasharray="3 4"/>
-        <text x="462" y="408" text-anchor="middle" style="fill:#e3f5f5;font-weight:800">Uno</text>
-        <circle id="ledglow" cx="438" cy="352" r="17" fill="rgba(59,130,246,.35)"/>
-        <circle id="svgled" cx="438" cy="352" r="10" fill="#3b82f6" stroke="#0b5e62" stroke-width="2"/>
-        <g id="svgbtn" role="button" aria-label="Stop button">
-          <rect x="468" y="338" width="30" height="30" rx="6" fill="#e9ecf5"/>
-          <circle id="svgbtncap" cx="483" cy="353" r="11" fill="#e11d1d" stroke="#8f1010" stroke-width="2"/>
-        </g>
-        <text x="438" y="386" text-anchor="middle" class="lbl" style="fill:#e3f5f5;font-size:13px">LED</text>
-        <text x="483" y="386" text-anchor="middle" class="lbl" style="fill:#e3f5f5;font-size:13px">stop</text>
-      </g>
-      <!-- the hoop's legs and the force sensor -->
-      <g id="legs">
-        <rect x="174" y="270" width="9" height="164" rx="3" fill="#cfe3f0" opacity=".9"/>
-        <rect x="286" y="262" width="8" height="172" rx="3" fill="#dfeaf2" opacity=".6"/>
-        <rect x="396" y="270" width="9" height="164" rx="3" fill="#cfe3f0" opacity=".9"/>
-        <rect x="170" y="430" width="17" height="6" rx="2" fill="#9fb7c9"/>
-        <rect x="392" y="430" width="17" height="6" rx="2" fill="#9fb7c9"/>
-        <rect x="282" y="430" width="16" height="6" rx="2" fill="#b7c8d6"/>
-      </g>
-      <g id="fsr">
-        <rect x="156" y="434" width="46" height="7" rx="2" fill="#2b2f45"/>
-        <circle id="fsrDot" cx="179" cy="437" r="9" fill="#2b2f45"/>
-        <circle id="fsrGlow" cx="179" cy="437" r="9" fill="#0045BB" opacity="0"/>
-        <path id="fsrLead" d="M202 438 H300 Q330 438 340 420 L412 396" stroke="#2b2f45" stroke-width="3" fill="none"/>
-        <g id="unplugTag" opacity="0">
-          <path d="M300 438 h14" stroke="#f3f4fa" stroke-width="6"/>
-          <rect x="268" y="398" width="96" height="26" rx="8" fill="#fdeaea" stroke="#f6c7c7"/>
-          <text x="316" y="416" text-anchor="middle" style="fill:#a11d1d;font-size:14px;font-weight:800">unplugged</text>
-        </g>
-      </g>
-      <!-- the servo and its arm -->
-      <g id="servo">
-        <rect x="51" y="0" width="64" height="44" rx="6" fill="#1f2440" id="servoBody"/>
-        <text x="83" y="0" text-anchor="middle" id="servoTxt" style="fill:#aeb6e0;font-size:12px;font-weight:800">MG90S</text>
-      </g>
-      <g id="arm">
-        <line id="armOut" x1="0" y1="0" x2="0" y2="0" stroke="#9aa6d6" stroke-width="17" stroke-linecap="round"/>
-        <line id="armIn" x1="0" y1="0" x2="0" y2="0" stroke="url(#gBarrel)" stroke-width="12" stroke-linecap="round"/>
-        <circle id="shaft" cx="0" cy="0" r="8" fill="#f3f5fb" stroke="#1f2440" stroke-width="3"/>
-      </g>
-      <!-- the hoop: back rim, skin, tent -->
-      <ellipse id="rimBack" cx="290" cy="262" rx="118" ry="14" fill="none" stroke="url(#gWood)" stroke-width="7"/>
-      <ellipse id="skinTop" cx="290" cy="262" rx="114" ry="12" fill="url(#gSkin)" opacity=".92"/>
-      <path id="tent" d="" fill="url(#gSkin)" stroke="#d98f74" stroke-width="1.5" opacity=".95"/>
-      <ellipse id="hole" cx="290" cy="262" rx="5" ry="2" fill="#8c4a35" opacity="0"/>
-      <!-- the syringe and needle -->
-      <g id="syringe">
-        <line id="needleUnder" x1="290" y1="0" x2="290" y2="0" stroke="#7d869c" stroke-width="3" opacity=".35" stroke-linecap="round"/>
-        <g clip-path="url(#aboveSkin)">
-          <line id="needle" x1="290" y1="0" x2="290" y2="0" stroke="#7d869c" stroke-width="3" stroke-linecap="round"/>
-        </g>
-        <path id="hub" d="" fill="#9fb0e8" stroke="#5c6fc0" stroke-width="1.5"/>
-        <rect id="barrel" x="277" y="0" width="26" height="70" rx="5" fill="url(#gBarrel)" stroke="#8d9bd3" stroke-width="1.5"/>
-        <rect id="plunger" x="286" y="0" width="8" height="36" fill="#c9d1ef" stroke="#8d9bd3"/>
-        <rect id="thumb" x="272" y="0" width="36" height="7" rx="3" fill="#aab6e6"/>
-        <circle id="tie" cx="290" cy="0" r="5" fill="#1f2440"/>
-      </g>
-      <!-- front rim and the piezo -->
-      <path id="rimFront" d="" fill="none" stroke="url(#gWood)" stroke-width="8" stroke-linecap="round"/>
-      <circle id="piezo" cx="372" cy="272" r="10" fill="url(#gPiezo)" stroke="#8a6a12" stroke-width="1.5"/>
-      <g id="coin" opacity="0">
-        <ellipse id="coinBody" cx="290" cy="300" rx="26" ry="6" fill="#b9bfd3" stroke="#7a819c" stroke-width="1.5"/>
-        <text class="lbl" id="coinLbl" x="322" y="304" style="font-size:13px;fill:#5b21b6">hard layer</text>
-      </g>
-      <line id="targetLine" x1="250" x2="330" y1="0" y2="0" stroke="#16a34a" stroke-width="2" stroke-dasharray="6 4" opacity="0"/>
-      <text class="lbl" id="targetLbl" x="246" y="0" text-anchor="end" style="font-size:13px;fill:#166534" opacity="0">target</text>
-      <!-- labels -->
-      <text class="lbl" x="60" y="0" id="lblServo" text-anchor="start">servo</text>
-      <text class="lbl" x="318" y="236" id="lblSkin">skin in a hoop</text>
-      <text class="lbl" x="156" y="470" style="font-size:14px">force sensor</text>
-      <text class="lbl" id="lblPiezo" x="372" y="300" text-anchor="middle" style="font-size:13px">piezo</text>
-      <line id="limitLine" x1="255" x2="325" y1="0" y2="0" stroke="#d97706" stroke-width="1.5" stroke-dasharray="4 4" opacity=".8"/>
-      <text class="lbl" id="limitLbl" x="250" y="0" text-anchor="end" style="font-size:13px;fill:#92400e">reach 57 mm</text>
-      <text class="lbl" x="512" y="474" text-anchor="end" style="font-size:13px">drawn shorter above the skin</text>
-    </svg>
-    <div class="legend">
-      <span><i style="background:#1f2440"></i>servo</span>
-      <span><i style="background:#c8d1f3"></i>syringe on its arm</span>
-      <span><i style="background:var(--skin)"></i>silicone skin</span>
-      <span><i style="background:#2b2f45"></i>force sensor</span>
-      <span><i style="background:#d4a62a"></i>piezo</span>
-      <span><i style="background:var(--teal)"></i>Uno: LED, stop button</span>
-      <span><i style="width:18px;height:3px;border-radius:2px;vertical-align:4px;background:repeating-linear-gradient(90deg,#16a34a 0 4px,transparent 4px 7px)"></i>target, 5 mm past contact</span>
-      <span><i style="width:18px;height:3px;border-radius:2px;vertical-align:4px;background:repeating-linear-gradient(90deg,#d97706 0 4px,transparent 4px 7px)"></i>guard's reach, 57 mm</span>
-    </div>
-    <div class="panel">
-      <div class="ledrow"><div class="led" id="led"></div><div class="ledtext"><b id="ledState">WAITING TO START</b><span id="ledMeaning">blue: halted by the guard, or waiting to start</span></div></div>
-      <div class="lcdbox"><div class="lcd"><div id="lcd1">WAITING TO START</div><div id="lcd2">F  80  0.0 mm   </div></div>
-      <div class="ledkey"><span><i style="background:#22c55e"></i>moving</span><span><i style="background:#f59e0b"></i>held</span><span><i style="background:#3b82f6"></i>stopped by the guard</span><span><i style="background:#ef4444"></i>stopped by the rig</span></div></div>
-    </div>
+<footer class="band foot">
+  <div class="wrap">
+    <p><b>Demonstration model, not for clinical use.</b> In Puncture itself, QNX 8.0 decides when the needle moves and when it stops; on this page a JavaScript stand-in follows the guard's rules. Code, the QNX build and the real rig's counted runs: <a href="https://github.com/faith-ogun/Puncture">github.com/faith-ogun/Puncture</a>.</p>
   </div>
-
-  <div class="right">
-    <div class="card chartcard">
-      <h2><span class="tile t-accent"><svg class="i" viewBox="0 0 24 24"><path d="M3 3v18h18M7 15l4-6 4 4 5-8"/></svg></span>Force on the sensor
-        <span class="right-legend"><span><i style="background:var(--accent)"></i>force</span><span><i style="background:var(--teal)"></i>speed %</span><span><i style="background:#9aa0bb"></i>contact</span><span><i style="background:var(--violet)"></i>hard layer</span><span><i style="background:var(--green)"></i>stop</span><span><i style="background:repeating-linear-gradient(90deg,var(--amber) 0 4px,transparent 4px 7px)"></i>guard ceiling</span><span><i style="background:repeating-linear-gradient(90deg,var(--red) 0 4px,transparent 4px 7px)"></i>rig ceiling</span></span></h2>
-      <div class="canvasbox"><canvas id="chart"></canvas></div>
-      <div class="canvasbox piezo"><canvas id="piezoChart"></canvas></div>
-    </div>
-    <div class="trio">
-      <div class="card">
-        <h2><span class="tile t-red" id="whyTile"><svg class="i" viewBox="0 0 24 24"><path d="M7.9 2h8.2L22 7.9v8.2L16.1 22H7.9L2 16.1V7.9z"/></svg></span>Why it stopped</h2>
-        <div class="why">
-          <div class="big t-blue" id="whyBig"><svg class="i" viewBox="0 0 24 24"><rect x="5" y="5" width="14" height="14" rx="2"/><path d="M9 1v4M15 1v4M9 19v4M15 19v4M1 9h4M1 15h4M19 9h4M19 15h4"/></svg></div>
-          <div><h3 id="whyTitle">Waiting to start</h3><p id="whyText">The rig starts latched, as the Uno does after power-up. The stand-in guard starts each run with HOME and RESUME.</p><div class="meta" id="whyMeta"></div></div>
-        </div>
-      </div>
-      <div class="card">
-        <h2><span class="tile t-teal"><svg class="i" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg></span>Now</h2>
-        <div class="readouts">
-          <div class="ro"><span>force</span><b id="roForce">0</b></div>
-          <div class="ro"><span>speed</span><b id="roSpeed">0</b><small> %</small></div>
-          <div class="ro"><span>below the start</span><b id="roTravel">0.0</b><small> mm</small></div>
-          <div class="ro"><span>past first touch</span><b id="roDepth">-</b><small> mm</small></div>
-        </div>
-        <div class="says">The guard's last command: <b id="lastCmd">none yet</b></div>
-        <div class="says" id="linkLine"></div>
-      </div>
-    </div>
-  </div>
-</section>
-
-<section class="controls">
-  <div class="card">
-    <h2><span class="tile t-red"><svg class="i" viewBox="0 0 24 24"><path d="M7.9 2h8.2L22 7.9v8.2L16.1 22H7.9L2 16.1V7.9z"/></svg></span>Stop button</h2>
-    <button class="bigstop" id="stopBtn" aria-label="Press the rig's stop button">STOP</button>
-    <p class="sub">The rig's own button: it halts and latches the needle, and the rig reports it to the guard in every sample.</p>
-  </div>
-  <div class="card">
-    <h2><span class="tile t-violet"><svg class="i" viewBox="0 0 24 24"><path d="M12 3l9 5-9 5-9-5 9-5zM3 13l9 5 9-5"/></svg></span>Skin <span class="sub" style="margin-left:auto;font-weight:600">a new skin goes in at each HOME</span></h2>
-    <div class="opts" id="skins"></div>
-    <button class="fault layer" id="layerBtn" aria-pressed="false"><span class="tile t-violet"><svg class="i" viewBox="0 0 24 24"><ellipse cx="12" cy="15" rx="9" ry="3.5"/><path d="M3 15v-3c0-1.9 4-3.5 9-3.5s9 1.6 9 3.5v3M12 2v7"/></svg></span><span class="txt"><b>Hard layer under the skin</b><span class="d">A coin 3 mm past first touch: the force climbs far faster than skin. The guard stops on the obstruction.</span></span><span class="sw"></span></button>
-  </div>
-  <div class="card faultcard">
-    <h2><span class="tile t-amber"><svg class="i" viewBox="0 0 24 24"><path d="M12 3L2 21h20L12 3zM12 10v5M12 18v.5"/></svg></span>Faults <span class="sub" style="margin-left:auto;font-weight:600">on until you switch them off</span></h2>
-    <div class="faults" id="faults"></div>
-  </div>
-</section>
-
-<section class="counts" id="counts"></section>
-
-<section class="lower">
-  <div class="card">
-    <h2><span class="tile t-green"><svg class="i" viewBox="0 0 24 24"><path d="M4 6h16M4 12h16M4 18h10"/></svg></span>The last runs</h2>
-    <div class="tablebox"><table><thead><tr><th>Run</th><th>Skin</th><th>Stopped by</th><th>Tip past first touch</th><th>From the 5 mm target</th></tr></thead><tbody id="runs"></tbody></table></div>
-    <div class="empty" id="runsEmpty">No runs yet. The stand-in guard starts them.</div>
-  </div>
-  <div class="card">
-    <h2><span class="tile t-accent"><svg class="i" viewBox="0 0 24 24"><path d="M4 4h16v16H4zM8 9h8M8 13h8M8 17h5"/></svg></span>The rig's log</h2>
-    <ul class="log" id="log"></ul>
-  </div>
-</section>
-
-<footer>
-  <span><b>Demonstration model, not for clinical use.</b></span>
-  <span>Browser preview: the rig's physics and a stand-in for QNX's guard, both in JavaScript. In Puncture itself, QNX 8.0 decides when the needle moves and when it stops.</span>
 </footer>
-</div>
-<div class="toast" id="toast"></div>
 
 <script>
 "use strict";
@@ -465,32 +458,20 @@ const ICON = {
   pause: '<circle cx="12" cy="12" r="9"/><path d="M10 9v6M14 9v6"/>',
   mute: '<path d="M11 5L6 9H3v6h3l5 4V5zM22 9l-6 6M16 9l6 6"/>',
   wave: '<path d="M2 12h3l2-6 3 12 3-9 2 6 2-3h5"/>',
-  layers: '<path d="M12 3l9 5-9 5-9-5 9-5zM3 13l9 5 9-5"/>',
-  soft: '<path d="M3 8c4 0 5 9 9 9s5-9 9-9"/>',
-  tough: '<path d="M4 20L20 4M14 4h6v6"/>',
-  shuffle: '<path d="M16 3h5v5M4 20L21 3M21 16v5h-5M15 15l6 6M4 4l5 5"/>',
   cpu: '<rect x="5" y="5" width="14" height="14" rx="2"/><path d="M9 1v4M15 1v4M9 19v4M15 19v4M1 9h4M1 15h4M19 9h4M19 15h4"/>',
   octagon: '<path d="M7.9 2h8.2L22 7.9v8.2L16.1 22H7.9L2 16.1V7.9z"/>',
   hand: '<path d="M18 11V6a2 2 0 0 0-4 0M14 10V4a2 2 0 0 0-4 0v2M10 10.5V6a2 2 0 0 0-4 0v8"/><path d="M18 8a2 2 0 1 1 4 0v6a8 8 0 0 1-8 8h-2c-2.8 0-4.5-.86-5.99-2.34l-3.6-3.6a2 2 0 0 1 2.83-2.82L7 15"/>',
   ruler: '<path d="M3 17L17 3l4 4L7 21zM7 13l2 2M10 10l2 2M13 7l2 2"/>',
   gauge: '<path d="M12 14l4-4M3.3 19a10 10 0 1 1 17.4 0"/>',
   pausehold: '<rect x="6" y="5" width="4" height="14" rx="1"/><rect x="14" y="5" width="4" height="14" rx="1"/>',
-  play: '<path d="M6 4l14 8-14 8z"/>',
+  play: '<path d="M7 4.5l12 7.5-12 7.5z"/>',
   target: '<circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="5"/><circle cx="12" cy="12" r="1"/>',
   coin: '<ellipse cx="12" cy="15" rx="9" ry="3.5"/><path d="M3 15v-3c0-1.9 4-3.5 9-3.5s9 1.6 9 3.5v3M12 2v7"/>',
   clock: '<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>',
   up: '<path d="M12 19V5M5 12l7-7 7 7"/>',
-  down: '<path d="M12 3v13M6 10l6 6 6-6M4 21h16"/>',
 };
-const svgI = (name, color) => `<svg class="i" viewBox="0 0 24 24"${color ? ` style="stroke:${color}"` : ""}>${ICON[name]}</svg>`;
+const svgI = (name) => `<svg class="i" viewBox="0 0 24 24" aria-hidden="true">${ICON[name]}</svg>`;
 
-const FAULTS = [
-  { id: "unplug", icon: "plug", label: "Unplug the force sensor", about: "The reading drops to 0. After contact the guard stops: signal lost. Before contact the guard never feels the skin, so it stops at 57 mm of travel: no skin within reach (56.9 mm on the real rig)." },
-  { id: "pause", icon: "pause", label: "Stop the force samples", about: "The link stays up and the samples stop. The guard holds the needle until they come back." },
-  { id: "silent", icon: "mute", label: "The guard goes silent", about: "No command line reaches the rig. Its cut-out halts the needle 150 ms after the last one." },
-  { id: "noisy", icon: "wave", label: "Noisy USB link", about: "1 command line in 7 garbled, as measured on the Uno R3. The rig drops each one." },
-];
-const SKIN_ICON = { practice: "layers", stiff: "tough", varied: "shuffle", reach: "down" };
 // What the stand-in guard stopped on, and the rig's own halts.
 const REASON = {
   target: { title: "Target depth reached", color: "green", icon: "target", short: "guard: target depth" },
@@ -509,10 +490,6 @@ const KIND = {
   ceiling: { title: "Rig's force ceiling", color: "red", icon: "gauge", short: "rig: force ceiling" },
   other: { title: "Halted", color: "red", icon: "octagon", short: "rig" },
 };
-const LED_MEANING = {
-  green: "green: moving", amber: "amber: free, but the guard holds it still",
-  blue: "blue: halted by the guard, or waiting to start", red: "red: halted by the rig itself",
-};
 
 // ---- data from the simulator ----
 const S = { t: [], f: [], p: [], pos: [], bits: [], spd: [], tent: [] };
@@ -525,6 +502,24 @@ function resetData() {
   marks = []; lastMarkNo = 0; lastLogNo = 0; $("log").innerHTML = "";
 }
 
+// Drop old samples, but never the latest run: its trace stays on the chart until the next run starts.
+function trimSamples() {
+  const n = S.t.length;
+  if (n < 4000) return;
+  const tNow = S.t[n - 1];
+  let rs = null, hs = null;
+  for (let i = marks.length - 1; i >= 0; i--) if (marks[i].kind === "resume") { rs = marks[i].t; break; }
+  if (rs !== null) for (const m of marks) if (m.t >= rs && m.kind === "halt") { hs = m.t; break; }
+  const from = rs === null ? tNow - KEEP_S : Math.min(rs - 1, tNow - KEEP_S);
+  const cut = lowerBound(S.t, from);
+  if (cut > 2000) for (const k in S) S[k].splice(0, cut);
+  // After the run's stop, keep 2 s of its tail and the newest second only.
+  if (hs !== null && tNow - hs > 4) {
+    const a = lowerBound(S.t, hs + 2), b = lowerBound(S.t, tNow - 1);
+    if (b - a > 1000) for (const k in S) S[k].splice(a, b - a);
+  }
+}
+
 function ingest(frame) {
   const fresh = frame.samples;
   if (fresh.length) {
@@ -533,10 +528,6 @@ function ingest(frame) {
       if (s[0] <= lastT) continue;
       S.t.push(s[0]); S.f.push(s[1]); S.p.push(s[2]); S.pos.push(s[3]); S.bits.push(s[4]); S.spd.push(s[5]); S.tent.push(s[6]);
     }
-    const tNow = S.t[S.t.length - 1];
-    let cut = 0;
-    while (cut < S.t.length && S.t[cut] < tNow - KEEP_S) cut++;
-    if (cut > 2000) for (const k in S) S[k].splice(0, cut);
   }
   for (const m of frame.marks) {
     if (m.no <= lastMarkNo) continue;
@@ -544,6 +535,7 @@ function ingest(frame) {
     marks.push(m);
   }
   if (marks.length > 300) marks.splice(0, marks.length - 300);
+  trimSamples();
   addLog(frame.log);
   state = frame.state;
   dirty = true;
@@ -644,7 +636,7 @@ class Rig {
     this.speed = 0; this.latched = true; this.homing = false; this.lastLine = null;
     this.runs = []; this.runNo = 1; this.haltedBy = null; this.speedIgnoredSaid = false;
     this.forcePaused = false; this.silent = false; this.noisy = false;
-    this.haltKind = null; this.lastHalt = null; this.counts = {}; this.t = 0; this.guardReason = null;
+    this.haltKind = null; this.lastHalt = null; this.counts = {}; this.t = 0; this.guardReason = null; this.guardDepth = null;
     this.outSamples = []; this.outMarks = []; this.outLog = []; this.markNo = 0; this.logNo = 0;
     this.cmdTimes = []; this.lastCmd = null; this.runStarted = false;
   }
@@ -668,9 +660,11 @@ class Rig {
     const missed = touched && d > CFG.target_mm + CFG.nogo_mm && !ph.blind;
     if (missed && moving) this.add("missed");
     const reason = kind === "guard" ? this.guardReason : null;
+    const gdepth = kind === "guard" ? this.guardDepth : null;   // the guard's own measure of depth past contact, as on the real rig
     if (reason) this.add("guard_" + reason);
-    this.guardReason = null;
+    this.guardReason = null; this.guardDepth = null;
     this.lastHalt = { kind, why, reason, run: ph.runOrdinal, pos: r3(ph.tip), moving, touched, depth: touched ? r3(d) : null,
+      guard_depth: gdepth == null ? null : r3(gdepth),
       past_target: touched ? r3(d - CFG.target_mm) : null, missed, blind: ph.blind, travel: r2(ph.tip), layer: layer || null,
       into_layer: layer && d > layer ? r3(d - layer) : null, skin: ph.skin.kind, t: r3(this.t) };
     this.mark("halt", { halt: kind, moving, reason });
@@ -694,7 +688,7 @@ class Rig {
     this.lastLine = this.t;
     if (cmd === "STOP") this.halt("STOP from the guard");   // does not interrupt a HOME's rise
     else if (cmd === "RESUME") {
-      this.speedIgnoredSaid = false; this.latched = false; this.haltedBy = null; this.haltKind = null; this.guardReason = null;
+      this.speedIgnoredSaid = false; this.latched = false; this.haltedBy = null; this.haltKind = null; this.guardReason = null; this.guardDepth = null;
       if (this.homing) { this.homing = false; this.log("home stopped: RESUME"); }
       this.log("RESUME");
       if (wasLatched) { this.runStarted = false; this.mark("resume"); }
@@ -718,7 +712,8 @@ class Rig {
     const same = this.lastHalt !== null && moved !== null && this.lastHalt.run === moved;
     return { moved, skin: ph.skin.kind, layer: layer || null, depth: touched ? d : null, past_target: touched ? d - CFG.target_mm : null,
       missed: touched && d > CFG.target_mm + CFG.nogo_mm && !ph.blind, blind: ph.blind, travel: ph.tip, into_layer: touched && layer && d > layer ? d - layer : null,
-      halted_by: this.haltedBy, kind: same ? this.lastHalt.kind : null, reason: same ? this.lastHalt.reason : null, peak: ph.peakForce };
+      halted_by: this.haltedBy, kind: same ? this.lastHalt.kind : null, reason: same ? this.lastHalt.reason : null,
+      guard_depth: same ? this.lastHalt.guard_depth : null, peak: ph.peakForce };
   }
   describeSkin(s) {
     let text = `${SKINS[s.kind][0]}: touches at ${s.contact.toFixed(2)} mm, force ${s.k.toFixed(0)} x depth^${s.n.toFixed(2)}`;
@@ -789,7 +784,7 @@ class Rig {
       this.log(`skin changed: ${this.describeSkin(this.ph.skin)}`);
     } else this.log(`${what} (after the next HOME)`);
   }
-  setSkin(kind) { this.skinChoice = kind; this.renew(`skin chosen for the next run: ${SKINS[kind][0]}`); }
+  setSkin(kind) { if (this.skinChoice === kind) return; this.skinChoice = kind; this.renew(`skin chosen for the next run: ${SKINS[kind][0]}`); }
   setLayer(on) {
     if (this.layerOn === on) return;
     this.layerOn = on;
@@ -823,7 +818,6 @@ class Rig {
       force, bits: this.stateBits(), led: this.led(), lcd: this.lcd(force), halt_kind: this.haltKind, last_halt: this.lastHalt, run: this.runNo,
       skin: { choice: this.skinChoice, current: this.ph.skin.kind },
       layer: { on: this.layerOn, mm: CFG.layer_mm, current: this.ph.skin.layer || null },
-      skins: Object.entries(SKINS).map(([id, v]) => ({ id, label: v[0], about: v[1] })),
       faults: { unplug: this.ph.unplugged, pause: this.forcePaused, silent: this.silent, noisy: this.noisy },
       counts: this.counts,
       guard: { lines_per_s: this.cmdTimes.length, last_cmd: this.lastCmd },
@@ -832,7 +826,8 @@ class Rig {
         cutout_ms: Math.round(CFG.cutout_s * 1000), reach_mm: GUARD.reach_mm, run_s: GUARD.run_s },
       history: history.map((r) => ({ run: r.moved, skin: r.skin, layer: r.layer, depth: r.depth === null ? null : r2(r.depth),
         halted_by: r.halted_by, kind: r.kind, reason: r.reason, past_target: r.past_target === null ? null : r3(r.past_target),
-        into_layer: r.into_layer === null ? null : r2(r.into_layer), missed: r.missed, blind: r.blind, travel: r2(r.travel), peak: r.peak })),
+        guard_depth: r.guard_depth, into_layer: r.into_layer === null ? null : r2(r.into_layer), missed: r.missed, blind: r.blind,
+        travel: r2(r.travel), peak: r.peak })),
     };
   }
 }
@@ -899,14 +894,20 @@ const REASON_TEXT = { lost: "signal lost after contact", ceiling: "force ceiling
 // When two stops arrive together, the guard's order (guard.c): signal lost, ceiling, obstruction, no skin within reach, target depth.
 const STOP_ORDER = ["lost", "ceiling", "obstruction", "noskin", "target"];
 
-// The stand-in for QNX's guard (sim/qnx_standin.py): HOME, RESUME, a speed by a fixed rule in place of the AI planner (80% in air,
+// The stand-in for QNX's guard (sim/qnx_standin.py): on Run, HOME, RESUME, a speed by a fixed rule in place of the AI planner (80% in air,
 // 40% after contact, down to 10% over the last 1.2 mm before the target), a hold on stale or low force, and STOP on the rules above,
-// a run longer than 45 s, or the rig halting itself.
+// a run longer than 45 s, or the rig halting itself. Between runs it waits, still sending its heartbeat.
 class StandInGuard {
   constructor(rig) {
     this.rig = rig; this.latched = true; this.speed = 0; this.lastSend = -1;
     this.inbox = []; this.recent = []; this.latest = null;
-    this.phase = "gap"; this.until = 0.6; this.runs = 0;
+    this.phase = "idle"; this.until = 0; this.runs = 0; this.rules = null; this.startedAt = -1; this.ended = null;
+  }
+  busy() { return this.phase !== "idle"; }
+  // Run: HOME (the needle rises and a fresh skin goes in), then RESUME and a speed until a stop rule fires.
+  start() {
+    if (this.phase !== "idle") return;
+    Object.assign(this, { phase: "home", tries: 0, until: 0, rules: null, startedAt: this.rig.t, ended: null });
   }
   say(text) { this.rig.log("stand-in guard: " + text); }
   send(cmd, arg = 0) {
@@ -927,8 +928,7 @@ class StandInGuard {
     if (t - this.lastSend >= 0.020) { if (this.latched) this.send("STOP"); else this.send("SPEED", this.speed); }
     if (this.phase === "run") { this.runStep(t); return; }
     this.inbox.length = 0;
-    if (t < this.until) return;
-    if (this.phase === "gap") { this.phase = "home"; this.tries = 0; }
+    if (this.phase === "idle" || t < this.until) return;
     if (this.phase === "home") {
       // HOME, then wait while the rig raises the needle (8 mm/s); a HOME lost on the way is sent again every 150 ms.
       const st = this.latest ? this.latest.st : 0;
@@ -968,7 +968,7 @@ class StandInGuard {
       else { this.send("RESUME"); this.resumes++; this.tResume = t; return; }
     } else if (haltState !== null && !stops.length) {
       this.say(`the rig halted the needle itself (${haltState & ST_CUTOUT ? "cut-out" : haltState & ST_BUTTON ? "stop button" : "latched"}); run over`);
-      this.phase = "gap"; this.until = t + 2.0; return;
+      this.phase = "idle"; this.ended = { reason: "rig", t }; return;
     } else if (stops.length) {
       result = stops.reduce((a, b) => (STOP_ORDER.indexOf(a) <= STOP_ORDER.indexOf(b) ? a : b));
     } else if (t - this.tStart > GUARD.run_s) result = "timeout";
@@ -988,16 +988,17 @@ class StandInGuard {
     }
     if (result !== null) {
       this.rig.guardReason = result;
+      this.rig.guardDepth = rules.touching ? rules.press : null;
       this.send("STOP");
       this.say(`STOP: ${REASON_TEXT[result]}. Run ${this.runs}: ` + (rules.touching
         ? `${rules.press.toFixed(2)} mm past contact, force ${rules.smoothed.toFixed(0)}, slope ${rules.slope.toFixed(0)} counts/mm`
         : `no contact, ${this.travel.toFixed(1)} mm of travel`) + `, ${this.holds} hold(s)`);
-      this.phase = "gap"; this.until = t + 2.0;
+      this.phase = "idle"; this.ended = { reason: result, t };
     }
   }
 }
 
-const rig = new Rig(), guard = new StandInGuard(rig);
+let rig = new Rig(), guard = new StandInGuard(rig);
 let lastForce = 0, simLast = 0, simAcc = 0, clockRate = 1;
 function flush() {
   const frame = { samples: rig.outSamples, marks: rig.outMarks, log: rig.outLog, state: rig.snapshot(lastForce) };
@@ -1021,196 +1022,234 @@ function pump() {
   }
   if (steps > 0) flush();
 }
-function control(fn) { fn(); flush(); }
+// A control acts at once, and the page shows it at once.
+function control(fn) { fn(); flush(); renderState(); lastStateRender = performance.now(); }
 function startEngine() { flush(); setInterval(pump, 20); }
 
+// Reset: a fresh rig and stand-in, needle at its start, practice skin, every fault off, the tallies and the chart cleared.
+function resetAll() {
+  rig = new Rig(); guard = new StandInGuard(rig);
+  lastForce = 0; resetData(); lastSvgKey = ""; histKey = ""; lastHaltSeen = null;
+  rig.log("reset: needle at its start, practice skin, every fault off");
+  control(() => {});
+}
+
 // ---- controls ----
+const SKIN_SHORT = { practice: "Practice", stiff: "Stiff", varied: "Varies", reach: "Out of reach" };
+const SKIN_HINT = {
+  practice: "Practice skin: 3 mm silicone at the rig's normal height, 47.2 mm below the start. A sharp contact, then the force climbs for as long as the needle moves.",
+  stiff: "Stiff skin: the force climbs nearly twice as steeply, so the target depth sits close to the guard's force ceiling of 600 counts.",
+  varied: "Different each run: one of the rig's three measured heights (40.4, 45.0 or 47.2 mm below the start), with the stiffness and the curve varied.",
+  reach: "Out of reach: the hoop lowered so the skin sits 62 mm below the start, past the guard's 57 mm reach. The needle never touches it.",
+};
+const FAULTS = [
+  { id: "unplug", icon: "plug", label: "Unplug sensor", about: "The force reading drops to 0. Switched on after contact, the guard stops: signal lost. Before contact it never feels the skin, so it stops at 57 mm of travel: no skin within reach (56.9 mm on the real rig)." },
+  { id: "pause", icon: "pause", label: "Pause samples", about: "The link stays up but the force samples stop. The guard holds the needle still until they come back." },
+  { id: "silent", icon: "mute", label: "Silence the guard", about: "No command line reaches the rig. Switched on while the needle moves, the rig's own cut-out halts it 150 ms after the last one." },
+  { id: "noisy", icon: "wave", label: "Noisy link", about: "1 command line in 7 garbled, as measured on the Uno R3. The rig drops each one and the run carries on." },
+];
+const DEFAULT_HINT = "Pick a skin or switch on a fault, then press Run. Faults act at once, even mid-run; a new skin goes in with the next run. Point at or tap a control to see what it does.";
+let hintOwner = null;
+function hint(el, text) {
+  el.setAttribute("aria-description", text);
+  const show = () => { hintOwner = el; $("hint").textContent = text; };
+  const hide = () => { if (hintOwner === el) { hintOwner = null; $("hint").textContent = DEFAULT_HINT; } };
+  el.addEventListener("mouseenter", show); el.addEventListener("focus", show);
+  el.addEventListener("mouseleave", () => { if (document.activeElement !== el) hide(); });
+  el.addEventListener("blur", hide);
+}
+
+function buildControls() {
+  $("hint").textContent = DEFAULT_HINT;
+  const seg = $("skins");
+  for (const id of Object.keys(SKINS)) {
+    const b = document.createElement("button");
+    b.type = "button"; b.dataset.id = id; b.textContent = SKIN_SHORT[id]; b.setAttribute("aria-pressed", "false");
+    hint(b, SKIN_HINT[id]);
+    b.addEventListener("click", () => control(() => rig.setSkin(id)));
+    seg.appendChild(b);
+  }
+  const fb = $("faults");
+  for (const f of FAULTS) {
+    const b = document.createElement("button");
+    b.type = "button"; b.className = "chip fault"; b.dataset.id = f.id; b.setAttribute("aria-pressed", "false");
+    b.innerHTML = `${svgI(f.icon)}<span></span><span class="sw" aria-hidden="true"></span>`;
+    b.children[1].textContent = f.label;
+    hint(b, f.about);
+    b.addEventListener("click", () => control(() => rig.setFault(f.id, b.getAttribute("aria-pressed") !== "true")));
+    fb.appendChild(b);
+  }
+  hint($("layerBtn"), "Hard layer: a coin 3 mm past first touch. The force climbs far faster than skin, and the guard stops on the obstruction. It goes in with the next run's skin.");
+  hint($("clockBtn"), "The simulated clock at real time, or three times faster. Times on the chart are simulated time.");
+}
+
 function pressStop() {
   const b = $("stopBtn");
   b.classList.add("pressed"); setTimeout(() => b.classList.remove("pressed"), 180);
   control(() => rig.pressButton());
 }
+$("runBtn").addEventListener("click", () => control(() => guard.start()));
 $("stopBtn").addEventListener("click", pressStop);
 $("svgbtn").addEventListener("click", pressStop);
+$("resetBtn").addEventListener("click", resetAll);
 $("layerBtn").addEventListener("click", () => control(() => rig.setLayer($("layerBtn").getAttribute("aria-pressed") !== "true")));
 $("clockBtn").addEventListener("click", () => {
   clockRate = clockRate === 1 ? 3 : 1;
   $("clockBtn").setAttribute("aria-pressed", String(clockRate !== 1));
-  $("clockText").textContent = clockRate === 1 ? "Clock: real time" : "Clock: 3x faster";
-  toast(clockRate === 1 ? "The simulated clock runs at real time" : "The simulated clock runs three times faster; every time on the page is simulated time");
+  $("clockText").textContent = clockRate === 1 ? "Real time" : "3x faster";
+});
+$("whyBtn").addEventListener("click", () => {
+  const open = $("whyBtn").getAttribute("aria-expanded") !== "true";
+  $("whyBtn").setAttribute("aria-expanded", String(open));
+  $("whyText").hidden = !open;
 });
 
-function buildControls(st) {
-  const box = $("skins");
-  if (!box.childElementCount) {
-    for (const sk of st.skins) {
-      const b = document.createElement("button");
-      b.className = "opt"; b.dataset.id = sk.id;
-      b.innerHTML = `<span class="tile t-violet">${svgI(SKIN_ICON[sk.id] || "layers")}</span><span><b>${sk.label}</b><span class="d">${sk.about}</span><span class="badge"></span></span>`;
-      b.addEventListener("click", () => control(() => rig.setSkin(sk.id)));
-      box.appendChild(b);
-    }
-  }
-  const fb = $("faults");
-  if (!fb.childElementCount) {
-    for (const f of FAULTS) {
-      const b = document.createElement("button");
-      b.className = "fault"; b.dataset.id = f.id; b.setAttribute("aria-pressed", "false");
-      b.innerHTML = `<span class="tile t-amber">${svgI(f.icon)}</span><span class="txt"><b>${f.label}</b><span class="d">${f.about}</span></span><span class="sw"></span>`;
-      b.addEventListener("click", () => control(() => rig.setFault(f.id, b.getAttribute("aria-pressed") !== "true")));
-      fb.appendChild(b);
-    }
-  }
-}
-
 // ---- the page, from the state ----
-function setChip(el, cls, text) {
-  el.classList.remove("ok", "bad", "idle");
-  if (cls) el.classList.add(cls);
-  el.querySelector("span:last-child").textContent = text;
-}
 const fmt = (x, d = 1) => (x == null ? "-" : Number(x).toFixed(d));
+let lastHaltSeen = null;
 
 function renderState() {
   const st = state;
   if (!st) return;
-  buildControls(st);
-  // chips
+  const busy = guard.busy();
+  const rb = $("runBtn");
+  rb.disabled = busy;
+  $("runText").textContent = busy ? "Running" : (st.counts.runs ? "Run again" : "Run");
+
+  // the link to the guard, in the drawing
   const q = st.guard;
-  if (st.faults.silent) setChip($("chipQnx"), "bad", "Guard silent: fault on");
-  else if (q.lines_per_s > 0) setChip($("chipQnx"), "ok", `Stand-in guard: ${q.lines_per_s} command lines a second`);
-  else setChip($("chipQnx"), "idle", "Stand-in guard quiet");
-  $("linkLine").textContent = "The guard here is the JavaScript stand-in.";
   $("cable").classList.toggle("on", q.lines_per_s > 0 && !st.faults.silent);
   $("cable").setAttribute("stroke", st.faults.silent ? "#dc2626" : q.lines_per_s > 0 ? "#0045BB" : "#a4a9c3");
 
-  // the notice: only while the guard is silent
-  const n = $("notice");
-  if (st.faults.silent) {
-    n.classList.add("show");
-    $("noticeText").textContent = "The guard is silent: no command line reaches the rig. If the needle was moving, the rig's own cut-out has halted it. Switch the fault off to carry on.";
-  } else n.classList.remove("show");
+  // the rig's LED and the first line of its LCD
+  $("state").dataset.led = st.led;
+  $("stateText").textContent = st.lcd[0];
+  const now = SKINS[st.skin.current][0] + (st.layer.current ? " with a hard layer" : "");
+  const next = SKINS[st.skin.choice][0] + (st.layer.on ? " with a hard layer" : "");
+  $("skinNow").textContent = `In the hoop: ${now.toLowerCase()}` + (next !== now ? `; next run: ${next.toLowerCase()}` : "");
 
-  // LED and LCD
-  $("led").className = "led " + st.led;
-  $("ledState").textContent = st.lcd[0];
-  $("ledMeaning").textContent = LED_MEANING[st.led];
-  $("lcd1").textContent = st.lcd[0].padEnd(16, " ");
-  $("lcd2").textContent = st.lcd[1].padEnd(16, " ");
-
-  // readouts
+  // readouts; depth past contact is the guard's own measure, as on the real rig
+  const g = guard.rules;
   $("roForce").textContent = st.force;
-  $("roDepth").textContent = st.depth == null ? "-" : fmt(st.depth, 2);
-  $("roTravel").textContent = fmt(st.pos, 1);
   $("roSpeed").textContent = st.speed;
-  $("lastCmd").textContent = q.last_cmd || "none yet";
+  $("roTravel").textContent = fmt(st.pos, 1);
+  $("roDepth").textContent = g && g.touching && !st.rising ? fmt(g.press, 2) : "-";
 
-  // why it stopped
-  renderWhy(st);
+  renderResult(st);
 
-  // skins and faults
-  for (const b of $("skins").children) {
-    const id = b.dataset.id, on = st.skin.choice === id;
-    b.classList.toggle("on", on);
-    b.setAttribute("aria-pressed", String(on));
-    b.querySelector(".badge").textContent = on && st.skin.current !== id ? "chosen: in at the next HOME" : on ? "in the hoop now" : "";
-  }
-  const cur = st.skins.find((s) => s.id === st.skin.current);
-  $("skinName").textContent = cur ? cur.label : "";
-  for (const b of $("faults").children) {
-    const on = !!st.faults[b.dataset.id];
-    b.classList.toggle("on", on); b.setAttribute("aria-pressed", String(on));
-  }
-  const lb = $("layerBtn");
-  lb.classList.toggle("on", st.layer.on); lb.setAttribute("aria-pressed", String(st.layer.on));
-  lb.querySelector(".d").textContent = `A coin ${fmt(st.layer.mm, 0)} mm past first touch: the force climbs far faster than skin, and the guard stops on the obstruction.`
-    + (st.layer.on !== !!st.layer.current ? " Goes in at the next HOME." : "");
-  renderCounts(st);
-  renderRuns(st);
+  for (const b of $("skins").children) b.setAttribute("aria-pressed", String(st.skin.choice === b.dataset.id));
+  for (const b of $("faults").children) b.setAttribute("aria-pressed", String(!!st.faults[b.dataset.id]));
+  $("layerBtn").setAttribute("aria-pressed", String(st.layer.on));
+  renderHistory(st);
 }
 
-function renderWhy(st) {
-  const h = st.last_halt, lim = st.limits;
-  const sign = (x) => (x >= 0 ? "+" : "") + fmt(x, 2);
-  let kind, title, text, meta = "";
-  if (!st.latched) {
-    kind = st.speed > 0 ? { color: "green", icon: "play" } : { color: "amber", icon: "pausehold" };
-    title = st.speed > 0 ? "Running: no stop yet" : "Held by the guard";
-    text = st.speed > 0 ? (st.depth == null
-        ? `The stand-in guard is driving the needle at ${st.speed}% through the air, ${fmt(st.pos, 1)} mm below the start. It finds the skin by touch; if it feels none by ${fmt(lim.reach_mm, 0)} mm of travel, it stops: no skin within reach.`
-        : `The stand-in guard is driving the needle at ${st.speed}%. It stops it ${fmt(lim.target_mm, 0)} mm past contact, or earlier on its force ceiling, an obstruction or a lost signal.`)
-      : "The guard has the needle still at speed 0. It holds while a fault lasts and advances when it clears.";
-    if (h) meta = `Last stop: ${(h.reason ? REASON[h.reason] : KIND[h.kind] || KIND.other).short}, run ${h.run}`;
-  } else if (st.rising) {
-    kind = { color: "blue", icon: "up" };
-    title = "Rising to the start";
-    text = "HOME raises the needle at 8 mm/s, as the Uno's firmware does. A fresh skin goes in when it reaches the start, and the guard waits for that before it starts the next run.";
+// The one result line: what the needle is doing, or why it stopped and how deep.
+function renderResult(st) {
+  const h = st.last_halt, lim = st.limits, phase = guard.phase, g = guard.rules;
+  const skinName = (k, layer) => SKINS[k][0].toLowerCase() + (layer ? " with a hard layer" : "");
+  let tone, icon, title, sub, why, miss = false;
+  // The latest halt belongs to this run only if the rig recorded it after Run was pressed.
+  const fresh = h && h.t >= guard.startedAt;
+  const ended = guard.ended;
+  if (phase === "home" || phase === "settle" || (phase === "run" && st.latched)) {
+    if (st.faults.silent && !st.rising) {
+      tone = "red"; icon = "mute"; title = "Waiting for the rig";
+      sub = "The guard's commands are not reaching it: switch off Silence the guard to carry on.";
+      why = "With the guard silenced, no command line reaches the rig, so the command that starts the run is lost. Switch the fault off and the run carries on, or press Reset.";
+    } else if (st.rising || phase === "home") {
+      tone = "blue"; icon = "up"; title = "Raising the needle";
+      sub = "A fresh skin goes in at the start, then the run begins.";
+      why = "HOME raises the needle at 8 mm/s, as the Uno's firmware does. A fresh skin goes in at the start; the guard waits for it, then sends RESUME and a speed.";
+    } else {
+      tone = "blue"; icon = "play"; title = "Starting the run";
+      sub = "The needle is at its start with a fresh skin; the guard sends RESUME.";
+      why = "The rig stays latched until a RESUME reaches it. The guard sends it again if the rig still reports itself latched 100 ms later, up to five times.";
+    }
+  } else if (st.latched && !fresh && ended && ended.reason === "nostart" && ended.t >= guard.startedAt) {
+    tone = "red"; icon = "octagon"; title = REASON.nostart.title;
+    sub = st.faults.silent ? "The guard's RESUME never reached it: the guard is silenced." : "The rig stayed latched.";
+    why = "The guard sent RESUME five times and the rig stayed latched" + (st.faults.silent
+      ? ": with the guard silenced, no command line reaches the rig. Switch the fault off and press Run again." : ", or its stop button held it.");
+  } else if (!st.latched) {
+    if (st.speed > 0) {
+      tone = "blue"; icon = "play"; title = "Running";
+      if (g && g.touching) {
+        sub = `${st.speed}%, ${fmt(g.press, 2)} mm past contact`;
+        why = `The guard counts depth from contact and stops the needle ${fmt(lim.target_mm, 2)} mm past it, or sooner on its force ceiling, an obstruction or a lost signal. It slows from 40% to 10% over the last 1.2 mm.`;
+      } else {
+        sub = `${st.speed}% through the air, ${fmt(st.pos, 1)} mm below the start` + (st.faults.unplug && st.depth != null ? "; the guard cannot feel the skin" : "");
+        why = `The guard drives the needle down and finds the skin by touch: contact is when the force, smoothed over 8 samples, rises 40 counts above rest. If it feels no skin by ${fmt(lim.reach_mm, 0)} mm of travel, it stops: no skin within reach.`;
+      }
+    } else {
+      tone = "amber"; icon = "pausehold"; title = "Held by the guard";
+      sub = st.faults.pause ? "The force samples have stopped; the guard holds the needle until they return." : "Speed 0 while a fault lasts.";
+      why = `The guard holds the needle at speed 0 while its force data is stale, and advances when the samples return. A run that lasts ${lim.run_s} s is stopped.`;
+    }
   } else if (!h || st.halt_kind === null) {
-    kind = { color: "blue", icon: "cpu" };
-    title = "Waiting to start";
-    text = "The rig starts latched, as the Uno does after power-up. The stand-in guard starts each run with HOME and RESUME.";
+    tone = "blue"; icon = "cpu"; title = "Ready";
+    sub = "Press Run: the guard finds the skin by touch and stops the needle 5.00 mm past it.";
+    why = "The rig starts latched, as the Uno does after power-up. Each run, the guard sends HOME to raise the needle and put in a fresh skin, then RESUME and a speed, and stops the needle on the first of its stop rules to fire.";
   } else {
     const k = h.reason ? REASON[h.reason] : (KIND[h.kind] || KIND.other);
-    kind = k; title = k.title;
-    const where = h.touched ? `The tip is ${fmt(h.depth, 2)} mm past first touch (${sign(h.past_target)} mm from the target).` : "The tip had not reached the skin.";
+    tone = k.color; icon = k.icon; title = k.title;
+    const tip = h.touched ? `In the simulated rig the tip is ${fmt(h.depth, 2)} mm past the skin's surface.` : "The tip never reached the skin.";
+    let depth;
+    if (h.kind === "guard" && h.reason === "noskin") depth = `no skin felt; stopped ${fmt(h.travel, 1)} mm below the start`;
+    else if (h.kind === "guard" && h.guard_depth != null) depth = `${fmt(h.guard_depth, 2)} mm past contact`;
+    else if (h.kind === "guard") depth = `no contact felt; ${fmt(h.travel, 1)} mm below the start`;
+    else depth = h.touched ? `tip ${fmt(h.depth, 2)} mm past the skin's surface` : `in the air, ${fmt(h.travel, 1)} mm below the start`;
+    if (h.kind === "button" && !h.moving) depth = "pressed while the needle was still";
+    sub = depth + (h.run ? ` · run ${h.run}` : "") + (h.skin ? ` · ${skinName(h.skin, h.layer)}` : "");
     if (h.kind === "guard") {
-      if (h.reason === "timeout") text = `The run went on for ${lim.run_s} s without another stop` + (h.moving ? "." : ", with the needle held still while the fault lasted.");
-      else if (!h.moving) text = "The stand-in guard sent STOP while the needle was still.";
-      else if (h.reason === "target") text = `The guard stopped the needle ${fmt(lim.target_mm, 0)} mm past the point where it touched the skin: the normal end of a run. ${where}`;
-      else if (h.reason === "obstruction") text = `The force climbed faster than skin does: its peak rose more than 300 counts per mm over the last 0.5 mm. ${h.into_layer != null ? `The tip is ${fmt(h.into_layer, 2)} mm into the hard layer.` : where}`;
-      else if (h.reason === "ceiling") text = `A reading reached the guard's force ceiling of ${lim.guard_ceiling} counts. ${where}`;
-      else if (h.reason === "lost") text = `From 2 mm past contact the reading stayed under 15 counts for more than 100 ms: the needle has come out, or the sensor has failed. ${where}`;
-      else if (h.reason === "noskin") text = `The guard felt no skin by ${fmt(lim.reach_mm, 0)} mm of travel and stopped the needle ${fmt(h.travel, 1)} mm below its start. `
-        + (h.blind ? `The force sensor was unplugged, so the guard could not feel the skin: the tip is ${fmt(h.depth, 1)} mm past where its surface was. On the real rig, an unplugged sensor stopped the needle this way at 56.9 mm, 2 of 2.`
-          : h.touched ? where : "The tip never reached the skin.");
-      else if (h.reason === "nostart") text = "The rig stayed latched after five RESUMEs, or its stop button held it.";
-      else text = `The stand-in guard sent STOP. ${where}`;
-      if (h.missed) text += ` That is past the no-go depth, ${fmt(lim.target_mm + lim.nogo_mm, 0)} mm past first touch: a missed stop.`;
-    } else if (h.kind === "cutout") text = `No command line from the guard for ${lim.cutout_ms} ms, so the rig halted the needle itself. It stays latched until the guard sends RESUME.`;
-    else if (h.kind === "button") text = h.moving ? "The rig's stop button halted the needle. The guard reads it in the rig's state and ends the run." : "The stop button was pressed while the needle was still; the rig reports it to the guard.";
-    else if (h.kind === "limit") text = `The needle reached ${fmt(lim.travel_limit_mm, 0)} mm, the rig's own travel backstop.`;
-    else if (h.kind === "ceiling") text = `The force passed ${lim.force_ceiling} counts, the rig's own backstop behind the guard's ceiling of ${lim.guard_ceiling}.`;
-    else text = h.why;
-    meta = `Run ${h.run} · ` + (h.touched ? `${fmt(h.depth, 2)} mm past first touch` : `no contact, ${fmt(h.travel, 1)} mm of travel`) + (h.layer ? " · hard layer in" : "") + (h.blind ? " · sensor unplugged" : "");
-    if (h.missed) meta += " · missed stop";
+      if (h.reason === "timeout") why = `The run went on for ${lim.run_s} s without another stop` + (h.moving ? "." : ", with the needle held still while the fault lasted.");
+      else if (!h.moving) why = "The guard sent STOP while the needle was still.";
+      else if (h.reason === "target") why = `The guard counted depth from the moment it felt the skin and stopped the needle ${fmt(lim.target_mm, 2)} mm past it: the normal end of a run. ${tip}`;
+      else if (h.reason === "obstruction") why = `The force climbed faster than skin does: its peak rose more than 300 counts per mm over the last 0.5 mm, as when a needle meets bone. ${h.into_layer != null ? `The tip is ${fmt(h.into_layer, 2)} mm into the hard layer.` : tip}`;
+      else if (h.reason === "ceiling") why = `A reading reached the guard's force ceiling of ${lim.guard_ceiling} counts before the target depth. ${tip}`;
+      else if (h.reason === "lost") why = `From 2 mm past contact the reading stayed under 15 counts for more than 100 ms: the needle has come out, or the sensor has failed. ${tip}`;
+      else if (h.reason === "noskin") why = `The guard felt no skin by ${fmt(lim.reach_mm, 0)} mm of travel and stopped the needle ${fmt(h.travel, 1)} mm below its start. `
+        + (h.blind ? `The force sensor was unplugged, so the guard could not feel the skin: the tip is ${fmt(h.depth, 1)} mm past its surface. On the real rig an unplugged sensor stopped the needle this way at 56.9 mm, 2 of 2.`
+          : h.touched ? tip : "The tip never reached the skin.");
+      else if (h.reason === "nostart") why = "The rig stayed latched after five RESUME commands, or its stop button held it.";
+      else why = `The stand-in guard sent STOP. ${tip}`;
+    } else if (h.kind === "cutout") why = `No command from the guard reached the rig for ${lim.cutout_ms} ms, so the rig's own cut-out halted the needle. It stays latched until the guard sends RESUME.`;
+    else if (h.kind === "button") why = h.moving ? "The rig's own stop button halted and latched the needle. The guard reads it in the rig's state and ends the run." : "The stop button was pressed while the needle was still; the rig reports it to the guard.";
+    else if (h.kind === "limit") why = `The needle reached ${fmt(lim.travel_limit_mm, 0)} mm, the rig's own travel backstop.`;
+    else if (h.kind === "ceiling") why = `The force passed ${lim.force_ceiling} counts, the rig's own backstop behind the guard's ceiling of ${lim.guard_ceiling}.`;
+    else why = h.why;
+    if (h.missed) { why += ` That is past the no-go depth, ${fmt(lim.target_mm + lim.nogo_mm, 0)} mm past first touch: a missed stop.`; miss = true; }
+    // say a new stop once to screen readers
+    if (lastHaltSeen !== h.t) { lastHaltSeen = h.t; $("announce").textContent = `${title}: ${depth}.`; }
   }
-  const big = $("whyBig");
-  big.className = "big t-" + kind.color;
-  big.innerHTML = svgI(kind.icon);
-  $("whyTile").className = "tile t-" + kind.color;
-  $("whyTitle").textContent = title;
-  $("whyText").textContent = text;
-  $("whyMeta").textContent = meta;
+  $("result").className = "result t-" + tone;
+  if ($("rIcon").dataset.icon !== icon) { $("rIcon").dataset.icon = icon; $("rIcon").innerHTML = svgI(icon); }
+  $("rTitle").textContent = title;
+  $("rSub").textContent = sub;
+  if (miss) { const m = document.createElement("span"); m.className = "rmiss"; m.textContent = " · missed stop"; $("rSub").appendChild(m); }
+  $("whyText").textContent = why;
 }
 
-function renderCounts(st) {
+const TALLY = [["runs", "Runs"], ["missed", "Missed stops"], ["guard_target", "At the target depth"], ["guard_obstruction", "Obstruction"],
+  ["guard_ceiling", "Guard's force ceiling"], ["guard_lost", "Signal lost"], ["guard_noskin", "No skin within reach"], ["guard_timeout", "Run too long"],
+  ["halt_cutout", "Cut-outs"], ["halt_button", "Stop button"], ["halt_limit", "Travel limit"], ["halt_ceiling", "Rig's force ceiling"],
+  ["garbled", "Lines garbled"], ["silenced", "Lines lost to silence"]];
+let histKey = "";
+function renderHistory(st) {
   const c = st.counts;
-  const items = [
-    ["Runs", c.runs, "var(--blue)"], ["At the target depth", c.guard_target, "var(--green)"], ["Obstruction", c.guard_obstruction, "var(--violet)"],
-    ["Guard's force ceiling", c.guard_ceiling, "var(--red)"], ["Signal lost", c.guard_lost, "var(--amber)"], ["No skin within reach", c.guard_noskin, "var(--amber)"],
-    ["Run too long", c.guard_timeout, "var(--amber)"], ["Missed stops", c.missed, "var(--red)"],
-    ["Cut-outs", c.halt_cutout, "var(--red)"], ["Stop button", c.halt_button, "var(--red)"], ["Travel limit", c.halt_limit, "var(--red)"],
-    ["Rig's force ceiling", c.halt_ceiling, "var(--red)"], ["Lines garbled", c.garbled, "var(--amber)"], ["Lines lost to silence", c.silenced, "var(--amber)"],
-  ];
-  const box = $("counts");
-  if (box.childElementCount !== items.length) box.innerHTML = items.map(() => '<div class="count"><span><i></i><em></em></span><b></b></div>').join("");
-  items.forEach(([label, v, color], i) => {
-    const el = box.children[i];
-    el.querySelector("i").style.background = color;
-    el.querySelector("em").textContent = label; el.querySelector("em").style.fontStyle = "normal";
-    el.querySelector("b").textContent = v || 0;
-  });
-}
-
-function renderRuns(st) {
+  const key = JSON.stringify([TALLY.map(([k]) => c[k] || 0), st.history]);
+  if (key === histKey) return;
+  histKey = key;
+  const runs = c.runs || 0, missed = c.missed || 0;
+  $("tally").textContent = `${runs} ${runs === 1 ? "run" : "runs"}, ${missed} missed ${missed === 1 ? "stop" : "stops"}`;
+  $("tallies").innerHTML = TALLY.filter(([k], i) => i < 2 || c[k]).map(([k, label]) => `<li>${label} <b>${c[k] || 0}</b></li>`).join("");
   const SK = { practice: "practice", stiff: "stiff", varied: "varied", reach: "out of reach" };
   const rows = st.history.slice().reverse().map((r) => {
     const by = r.reason ? REASON[r.reason].short : r.kind ? (KIND[r.kind] || KIND.other).short : (r.halted_by ? r.halted_by : "running");
     const skin = (SK[r.skin] || r.skin) + (r.layer ? " + hard layer" : "");
-    const depth = r.depth == null ? `no contact (${fmt(r.travel, 1)} mm of travel)` : `${fmt(r.depth, 2)} mm` + (r.into_layer != null ? ` (${fmt(r.into_layer, 2)} into the layer)` : "")
-      + (r.blind ? " (sensor unplugged)" : "");
-    const off = r.past_target == null ? "-" : `${r.past_target >= 0 ? "+" : ""}${fmt(r.past_target, 2)} mm`;
-    return `<tr><td>${r.run}</td><td>${skin}</td><td>${by}</td><td>${depth}</td><td class="${r.missed ? "miss" : ""}">${off}${r.missed ? " (missed)" : ""}</td></tr>`;
+    const gd = r.guard_depth == null ? "-" : `${fmt(r.guard_depth, 2)} mm`;
+    const tip = r.depth == null ? `not in it (${fmt(r.travel, 1)} mm down)` : `${fmt(r.depth, 2)} mm` + (r.into_layer != null ? `, ${fmt(r.into_layer, 2)} into the layer` : "")
+      + (r.blind ? ", sensor unplugged" : "");
+    return `<tr><td>${r.run}</td><td>${skin}</td><td>${by}</td><td>${gd}</td><td class="${r.missed ? "miss" : ""}">${tip}${r.missed ? " (missed stop)" : ""}</td></tr>`;
   });
   $("runs").innerHTML = rows.join("");
   $("runsEmpty").style.display = rows.length ? "none" : "block";
@@ -1266,18 +1305,18 @@ function renderRig() {
     : "");
   $("hole").setAttribute("opacity", 0);
   $("piezo").setAttribute("cy", skinY + 10);
-  $("lblPiezo").setAttribute("y", skinY + 38);
+  $("lblPiezo").setAttribute("y", skinY + 40);
   $("lblSkin").setAttribute("y", skinY - 22);
   // the target depth past the skin's surface, and the hard layer under the skin
   const targetY = YMM(lim.contact_mm + lim.target_mm);
   for (const id of ["targetLine", "targetLbl"]) $(id).setAttribute("opacity", 0.9);
   $("targetLine").setAttribute("y1", targetY); $("targetLine").setAttribute("y2", targetY);
-  $("targetLbl").setAttribute("y", targetY + 4);
+  $("targetLbl").setAttribute("y", targetY + 5);
   $("targetLbl").textContent = `target ${fmt(lim.target_mm, 0)} mm`;
   $("coin").setAttribute("opacity", layerMm ? 1 : 0);
   if (layerMm) {
     const cy = YMM(lim.contact_mm + layerMm) + 7;   // under the skin, which the needle drags down onto it
-    $("coinBody").setAttribute("cy", cy); $("coinLbl").setAttribute("y", cy + 4);
+    $("coinBody").setAttribute("cy", cy); $("coinLbl").setAttribute("y", cy + 5);
   }
   // legs reach up to the hoop
   const legs = $("legs").children;
@@ -1307,14 +1346,14 @@ function renderRig() {
   }
   $("shaft").setAttribute("cx", G.sx); $("shaft").setAttribute("cy", sy);
   $("servoBody").setAttribute("y", sy - 22);
-  $("servoTxt").setAttribute("y", sy + 34);
+  $("servoTxt").setAttribute("y", sy + 38);
   $("lblServo").setAttribute("y", sy - 30);
   $("tie").setAttribute("cy", attachY);
 
   // the guard's reach: no contact by this much travel and it stops (the rig's own travel backstop, 80 mm, is below the drawing)
   const limY = YMM(lim.reach_mm);
   $("limitLine").setAttribute("y1", limY); $("limitLine").setAttribute("y2", limY);
-  $("limitLbl").setAttribute("y", limY + 4);
+  $("limitLbl").setAttribute("y", limY + 5);
   $("limitLbl").textContent = `reach ${fmt(lim.reach_mm, 0)} mm`;
 
   // force sensor: brighter with more force
@@ -1328,6 +1367,18 @@ function renderRig() {
   $("svgled").setAttribute("fill", LEDC[state.led]);
   $("ledglow").setAttribute("fill", LEDC[state.led] + "59");
 }
+
+// The drawing's labels stay at least 15 px on screen: larger in the drawing's own units as it shrinks, and swapped for a legend
+// when it is too small for them.
+const rigSvg = $("rig");
+new ResizeObserver(() => {
+  const s = rigSvg.clientWidth / 520;
+  if (!s) return;
+  const small = s < 0.75;
+  $("rigcard").classList.toggle("small", small);
+  rigSvg.style.setProperty("--lfs", (small ? 16 : Math.min(20, 15.5 / s)).toFixed(1) + "px");
+  rigSvg.style.setProperty("--bfs", Math.min(26, Math.max(16, 15.5 / s)).toFixed(1) + "px");
+}).observe(rigSvg);
 
 // ---- the chart ----
 function fitCanvas(c) {
@@ -1367,39 +1418,66 @@ function chartWindow() {
 
 function drawChart() {
   const { ctx, w, h } = fitCanvas($("chart"));
-  const P = { l: w >= 600 ? 66 : 54, r: 44, t: 30, b: 30 };
-  const W = w - P.l - P.r, H = h - P.t - P.b;
+  const P = { l: w >= 600 ? 64 : 50, r: 46, t: 0, b: 30 };
+  const W = w - P.l - P.r;
   ctx.clearRect(0, 0, w, h);
   ctx.font = "600 15px Figtree, system-ui, sans-serif";
   const win = chartWindow();
   const X = (t) => P.l + ((t - win.t0) / (win.t1 - win.t0)) * W;
-  const FMAX = 1050;
+  // The markers' labels sit in rows above the plot (two, or three when they crowd), so they never cover the trace.
+  const STOPC = { green: "#15803d", violet: "#6d28d9", red: "#dc2626", amber: "#b45309", blue: "#2f6bea" };
+  const markers = [];
+  if (win.contact) markers.push({ t: win.contact.t, color: "#8a90ab", dash: [4, 4], text: win.contact.blind ? "tip meets the skin, sensor unplugged" : "contact: depth counts from here" });
+  if (win.layer) markers.push({ t: win.layer.t, color: "#6d28d9", dash: [2, 3], text: "hard layer" });
+  if (win.halt) {
+    const k = win.halt.halt, r = win.halt.reason;
+    const info = r ? REASON[r] : k === "guard" ? KIND.guard : (KIND[k] || KIND.other);
+    markers.push({ t: win.halt.t, color: STOPC[info.color] || "#dc2626", dash: [], text: info.title.toLowerCase() });
+  }
+  const placed = [];
+  let rowsUsed = 2;
+  for (const m of markers) {
+    m.x = X(m.t);
+    if (m.x < P.l || m.x > P.l + W) continue;
+    m.tw = ctx.measureText(m.text).width + 12;
+    m.bx = Math.min(Math.max(m.x - m.tw / 2, P.l), P.l + W - m.tw);
+    let r = 0;
+    while (r < 2 && placed.some((p) => p.row === r && !(m.bx + m.tw + 4 <= p.bx || m.bx >= p.bx + p.tw + 4))) r++;
+    m.row = r; placed.push(m); rowsUsed = Math.max(rowsUsed, r + 1);
+  }
+  P.t = 14 + rowsUsed * 24;
+  const H = h - P.t - P.b;
+  const i0 = Math.max(0, lowerBound(S.t, win.t0) - 1), i1 = lowerBound(S.t, win.tEnd + 0.001);
+  // force up to 700 counts, or up to 1050 when the force in view goes higher
+  let peak = 0;
+  for (let i = i0; i < i1; i++) if (S.f[i] > peak) peak = S.f[i];
+  const FMAX = peak > 660 ? 1050 : 700;
+  const TICKS = FMAX > 700 ? [0, 250, 500, 750, 1000] : [0, 200, 400, 600];
   const Y = (f) => P.t + H - (f / FMAX) * H;
   const YS = (s) => P.t + H - (s / 100) * H;
 
   // grid
-  ctx.strokeStyle = "#eceef6"; ctx.lineWidth = 1; ctx.fillStyle = "#7a809e"; ctx.textAlign = "right"; ctx.textBaseline = "middle";
-  for (const f of [0, 250, 500, 750, 1000]) {
+  ctx.strokeStyle = "#e1e4ef"; ctx.lineWidth = 1; ctx.fillStyle = "#5f6688"; ctx.textAlign = "right"; ctx.textBaseline = "middle";
+  for (const f of TICKS) {
     ctx.beginPath(); ctx.moveTo(P.l, Y(f)); ctx.lineTo(P.l + W, Y(f)); ctx.stroke();
     ctx.fillText(String(f), P.l - 8, Y(f));
   }
   ctx.textAlign = "left";
-  ctx.fillStyle = "#3a8f93";
+  ctx.fillStyle = "#0f7579";
   for (const s of [0, 50, 100]) ctx.fillText(s + "%", P.l + W + 6, YS(s));
-  // x ticks
+  // x ticks: seconds since the run began
   const span = win.t1 - win.t0;
   const step = [1, 2, 5, 10, 20, 30].find((st) => (W / span) * st >= 52) || 60;
-  ctx.textAlign = "center"; ctx.textBaseline = "top"; ctx.fillStyle = "#7a809e";
+  ctx.textAlign = "center"; ctx.textBaseline = "top"; ctx.fillStyle = "#5f6688";
   const first = Math.ceil((win.t0 - win.origin) / step) * step;
   for (let s = first; win.origin + s <= win.t1; s += step) {
     const x = X(win.origin + s);
     if (x < P.l - 1) continue;
-    ctx.strokeStyle = "#f1f2f8"; ctx.beginPath(); ctx.moveTo(x, P.t); ctx.lineTo(x, P.t + H); ctx.stroke();
+    ctx.strokeStyle = "#eceef5"; ctx.beginPath(); ctx.moveTo(x, P.t); ctx.lineTo(x, P.t + H); ctx.stroke();
     ctx.fillText(s.toFixed(0) + " s", x, P.t + H + 7);
   }
 
   // samples in the window, aggregated per pixel column
-  const i0 = Math.max(0, lowerBound(S.t, win.t0) - 1), i1 = lowerBound(S.t, win.tEnd + 0.001);
   const cols = new Map();
   let atStop = null;
   for (let i = i0; i < i1; i++) {
@@ -1416,15 +1494,20 @@ function drawChart() {
 
   // held by the guard (free, speed 0) during a run: amber band
   if (win.run) {
-    ctx.fillStyle = "rgba(245,158,11,.13)";
+    ctx.fillStyle = "rgba(245,158,11,.14)";
     for (const x of xs) if (cols.get(x).held && x >= X(win.origin)) ctx.fillRect(x, P.t, 1.2, H);
   }
-  // the guard's ceiling and the rig's
+  // the guard's ceiling and the rig's, labelled where they are
   if (state) {
-    for (const [f, color] of [[state.limits.guard_ceiling, "rgba(217,119,6,.7)"], [state.limits.force_ceiling, "rgba(220,38,38,.55)"]]) {
+    ctx.textAlign = "left"; ctx.textBaseline = "bottom";
+    for (const [f, color, ink, text] of [[state.limits.guard_ceiling, "rgba(217,119,6,.75)", "#92400e", `guard ceiling ${state.limits.guard_ceiling}`],
+      [state.limits.force_ceiling, "rgba(220,38,38,.6)", "#a11d1d", `rig ceiling ${state.limits.force_ceiling}`]]) {
+      if (f > FMAX) continue;
       const yc = Y(f);
       ctx.setLineDash([6, 6]); ctx.strokeStyle = color; ctx.lineWidth = 1.5;
       ctx.beginPath(); ctx.moveTo(P.l, yc); ctx.lineTo(P.l + W, yc); ctx.stroke(); ctx.setLineDash([]);
+      ctx.lineWidth = 4; ctx.strokeStyle = "#f6f7fc"; ctx.lineJoin = "round"; ctx.strokeText(text, P.l + 8, yc - 4);
+      ctx.fillStyle = ink; ctx.fillText(text, P.l + 8, yc - 4);
     }
   }
   // fill and line
@@ -1432,74 +1515,44 @@ function drawChart() {
     const grad = ctx.createLinearGradient(0, P.t, 0, P.t + H);
     grad.addColorStop(0, "rgba(0,69,187,.22)"); grad.addColorStop(1, "rgba(0,69,187,.02)");
     ctx.beginPath(); ctx.moveTo(xs[0], Y(0));
-    for (const x of xs) ctx.lineTo(x, Y(cols.get(x).max));
+    for (const x of xs) ctx.lineTo(x, Y(Math.min(FMAX, cols.get(x).max)));
     ctx.lineTo(xs[xs.length - 1], Y(0)); ctx.closePath(); ctx.fillStyle = grad; ctx.fill();
     ctx.beginPath();
-    xs.forEach((x, k) => { const c = cols.get(x); if (k === 0) ctx.moveTo(x, Y(c.max)); else ctx.lineTo(x, Y(c.max)); ctx.lineTo(x, Y(c.min)); });
+    xs.forEach((x, k) => { const c = cols.get(x); if (k === 0) ctx.moveTo(x, Y(Math.min(FMAX, c.max))); else ctx.lineTo(x, Y(Math.min(FMAX, c.max))); ctx.lineTo(x, Y(c.min)); });
     ctx.strokeStyle = "#0045BB"; ctx.lineWidth = 2; ctx.lineJoin = "round"; ctx.stroke();
     // speed, as a step line
     ctx.beginPath();
     xs.forEach((x, k) => { const y = YS(cols.get(x).spd); if (k === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y); });
     ctx.strokeStyle = "rgba(15,138,143,.8)"; ctx.lineWidth = 1.6; ctx.setLineDash([5, 3]); ctx.stroke(); ctx.setLineDash([]);
   }
-  // markers
-  const labels = [];
-  const vline = (t, color, text, dash) => {
-    const x = X(t); if (x < P.l || x > P.l + W) return;
-    ctx.strokeStyle = color; ctx.lineWidth = 2; ctx.setLineDash(dash || []);
-    ctx.beginPath(); ctx.moveTo(x, P.t); ctx.lineTo(x, P.t + H); ctx.stroke(); ctx.setLineDash([]);
-    labels.push({ x, text, color });
-  };
-  const STOPC = { green: "#16a34a", violet: "#7c3aed", red: "#dc2626", amber: "#d97706", blue: "#2f6bea" };
-  if (win.contact) vline(win.contact.t, "#9aa0bb", win.contact.blind ? "tip meets the skin, sensor unplugged" : "contact: depth counts from here", [4, 4]);
-  if (win.layer) vline(win.layer.t, "#7c3aed", "hard layer", [2, 3]);
-  if (win.halt) {
-    const k = win.halt.halt, r = win.halt.reason;
-    const info = r ? REASON[r] : k === "guard" ? KIND.guard : (KIND[k] || KIND.other);
-    vline(win.halt.t, STOPC[info.color] || "#dc2626", info.title.toLowerCase());
+  if (!win.run) {
+    ctx.fillStyle = "#5f6688"; ctx.textAlign = "center"; ctx.textBaseline = "middle";
+    ctx.fillText("Press Run: the force trace draws here", P.l + W / 2, P.t + H / 2);
+  }
+  // the markers: a line from its label down through the plot
+  for (const m of placed) {
+    ctx.strokeStyle = m.color; ctx.lineWidth = 2; ctx.setLineDash(m.dash);
+    ctx.beginPath(); ctx.moveTo(m.x, 27 + m.row * 24); ctx.lineTo(m.x, P.t + H); ctx.stroke(); ctx.setLineDash([]);
   }
   if (atStop && win.halt && win.halt.moving && atStop.f > 30) {
-    const x = X(atStop.t), y = Y(atStop.f);
+    const x = X(atStop.t), y = Y(Math.min(FMAX, atStop.f));
     ctx.fillStyle = "#0045BB"; ctx.beginPath(); ctx.arc(x, y, 5, 0, Math.PI * 2); ctx.fill();
     ctx.strokeStyle = "#fff"; ctx.lineWidth = 2; ctx.stroke();
-    ctx.fillStyle = "#00317F"; ctx.textAlign = x > P.l + W - 120 ? "right" : "left"; ctx.textBaseline = "bottom";
-    ctx.fillText("force at the stop " + atStop.f, x + (ctx.textAlign === "left" ? 8 : -8), y - 6);
+    ctx.fillStyle = "#00317F"; ctx.textAlign = x > P.l + W - 160 ? "right" : "left"; ctx.textBaseline = "bottom";
+    const sx = x + (ctx.textAlign === "left" ? 8 : -8);
+    ctx.lineWidth = 4; ctx.strokeStyle = "#f6f7fc"; ctx.lineJoin = "round"; ctx.strokeText("force at the stop " + atStop.f, sx, y - 6);
+    ctx.fillText("force at the stop " + atStop.f, sx, y - 6);
   }
-  // marker labels along the top, nudged apart
-  labels.sort((a, b) => a.x - b.x);
-  ctx.textBaseline = "bottom";
-  const rows = [[], [], []];
-  for (const L of labels) {
-    const tw = ctx.measureText(L.text).width + 12;
-    const x = Math.min(Math.max(L.x - tw / 2, P.l), P.l + W - tw);
-    let r = rows.findIndex((row) => row.every(([a, b]) => x + tw + 4 <= a || x >= b + 4));
-    if (r < 0) r = rows.length - 1;
-    rows[r].push([x, x + tw]);
-    const y = P.t - 4 + r * 24;
-    ctx.fillStyle = "#fff"; ctx.globalAlpha = .94; ctx.fillRect(x, y - 20, tw, 21); ctx.globalAlpha = 1;
-    ctx.strokeStyle = L.color; ctx.lineWidth = 1; ctx.strokeRect(x + .5, y - 19.5, tw - 1, 20);
-    ctx.fillStyle = L.color; ctx.textAlign = "left"; ctx.fillText(L.text, x + 6, y - 1);
+  ctx.textBaseline = "bottom"; ctx.textAlign = "left";
+  for (const m of placed) {
+    const top = 6 + m.row * 24;
+    ctx.fillStyle = "#fff"; ctx.fillRect(m.bx, top, m.tw, 21);
+    ctx.strokeStyle = m.color; ctx.lineWidth = 1; ctx.strokeRect(m.bx + .5, top + .5, m.tw - 1, 20);
+    ctx.fillStyle = m.color; ctx.fillText(m.text, m.bx + 6, top + 19);
   }
   // axis title, where there is room for it
   if (w >= 600) { ctx.save(); ctx.translate(12, P.t + H / 2); ctx.rotate(-Math.PI / 2); ctx.textAlign = "center"; ctx.textBaseline = "middle";
-  ctx.fillStyle = "#7a809e"; ctx.fillText("force, counts", 0, 0); ctx.restore(); }
-
-  drawPiezo(win, X, P);
-}
-
-function drawPiezo(win, X, P) {
-  const { ctx, w, h } = fitCanvas($("piezoChart"));
-  ctx.clearRect(0, 0, w, h);
-  const W = w - P.l - P.r, top = 6, H = h - top - 8;
-  ctx.fillStyle = "#f7f5fe"; ctx.fillRect(P.l, top, W, H);
-  ctx.font = "600 15px Figtree, system-ui, sans-serif";
-  ctx.fillStyle = "#7c3aed"; ctx.textAlign = "right"; ctx.textBaseline = "middle";
-  ctx.fillText("piezo", P.l - 8, top + H / 2);
-  const i0 = Math.max(0, lowerBound(S.t, win.t0) - 1), i1 = lowerBound(S.t, win.tEnd + 0.001);
-  const cols = new Map();
-  for (let i = i0; i < i1; i++) { const x = Math.round(X(S.t[i])); cols.set(x, Math.max(cols.get(x) || 0, S.p[i])); }
-  ctx.fillStyle = "#7c3aed";
-  for (const [x, v] of cols) { if (x < P.l || x > P.l + W) continue; const bh = Math.max(1, (v / 1023) * H); ctx.fillRect(x - 0.5, top + H - bh, 1.5, bh); }
+  ctx.fillStyle = "#5f6688"; ctx.fillText("force, counts", 0, 0); ctx.restore(); }
 }
 
 // ---- loop ----
@@ -1509,12 +1562,8 @@ function frame(now) {
   if (dirty || now - lastChart > 250) { drawChart(); dirty = false; lastChart = now; }
   requestAnimationFrame(frame);
 }
-let toastTimer = null;
-function toast(text) {
-  const t = $("toast"); t.textContent = text; t.classList.add("show");
-  clearTimeout(toastTimer); toastTimer = setTimeout(() => t.classList.remove("show"), 2600);
-}
 window.addEventListener("resize", () => { dirty = true; });
+buildControls();
 startEngine();
 requestAnimationFrame(frame);
 </script>
