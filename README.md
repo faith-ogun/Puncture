@@ -18,7 +18,7 @@
   <b>Robotics &amp; Medical</b>&nbsp;·&nbsp;QNX Global Hackathon 2026&nbsp;·&nbsp;<b>Demonstration model, not for clinical use.</b>
 </p>
 <p align="center">
-  <b>Website:</b> <a href="https://puncture-qnx.web.app">puncture-qnx.web.app</a>&nbsp;·&nbsp;<b>Video:</b> <i>TODO: video link</i>&nbsp;·&nbsp;<b>Licence:</b> <a href="LICENSE">MIT</a>
+  <b>Website:</b> <a href="https://puncture-qnx.web.app">puncture-qnx.web.app</a>&nbsp;·&nbsp;<b>Video:</b> <a href="https://youtu.be/M592nwESWxA">the 3-minute film on YouTube</a>&nbsp;·&nbsp;<b>Licence:</b> <a href="LICENSE">MIT</a>
 </p>
 <p align="center">
   <b>Try it:</b> the <a href="https://puncture-qnx.web.app/simulator/">rig simulator</a> runs in your browser, with a JavaScript stand-in for the guard and the guard's own thresholds.
