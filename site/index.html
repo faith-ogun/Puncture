@@ -15,216 +15,350 @@
 <link rel="icon" type="image/png" href="/assets/puncture-mark.png">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Figtree:wght@400;500;600;700;800;900&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Figtree:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500;700&display=swap" rel="stylesheet">
 <style>
+/* Puncture: datasheet layout. One signal colour (#0045BB), ink and paper; hairline rules, square corners. */
 :root {
-  --accent: #0045BB; --accent-ink: #00317F; --accent-tint: #E8EEFA; --accent-line: #C2D2F0;
-  --bg: #f3f4fa; --card: #ffffff; --ink: #1C262F; --muted: #56607a; --line: #e2e5f1;
-  --green: #16a34a; --green-ink: #166534; --green-tint: #e7f7ec;
-  --teal: #0f8a8f; --teal-ink: #0b6468; --teal-tint: #e3f5f5;
-  --violet: #7c3aed; --violet-ink: #5b21b6; --violet-tint: #f1ebff;
-  --amber: #d97706; --amber-ink: #92400e; --amber-tint: #fff3df;
-  --red: #dc2626; --red-ink: #a11d1d; --red-tint: #fdeaea;
-  --slate: #5d6b7a; --slate-tint: #eef0f4;
-  --radius: 20px; --shadow: 0 1px 2px rgba(20,26,51,.05), 0 8px 28px rgba(20,26,51,.07);
-  --mono: ui-monospace, "SFMono-Regular", Menlo, Consolas, monospace;
+  --paper: #FFFFFF; --ink: #1C262F; --ink-2: #46515C; --ink-3: #5F6A75; --rule: #CDD0CC;
+  --blue: #0045BB; --blue-ink: #00317F; --green: #30B740; --green-ink: #1E7A2B;
+  --night: #141B22; --night-2: #1B242D; --night-rule: #34404C; --night-text: #EEF1F4; --night-soft: #A9B6C4; --night-blue: #8FB0F2;
+  --mono: "JetBrains Mono", ui-monospace, "SFMono-Regular", Menlo, Consolas, monospace;
+  --sans: Figtree, system-ui, -apple-system, "Segoe UI", sans-serif;
+  --inset: clamp(0px, 3.4vw, 48px);
+  --pad: clamp(20px, 3vw, 44px);
 }
 * { box-sizing: border-box; }
-html { scroll-behavior: smooth; scroll-padding-top: 84px; }
+html { scroll-behavior: smooth; scroll-padding-top: 76px; }
 html, body { margin: 0; }
-body {
-  font-family: Figtree, system-ui, -apple-system, "Segoe UI", sans-serif;
-  font-size: 18px; line-height: 1.55; color: var(--ink); background: var(--bg);
-  -webkit-font-smoothing: antialiased; overflow-x: hidden;
-}
+body { font: 400 18px/1.6 var(--sans); color: var(--ink); background: var(--paper); -webkit-font-smoothing: antialiased; overflow-x: hidden; }
 img { max-width: 100%; height: auto; display: block; }
-a { color: var(--accent); }
-code { font-family: var(--mono); font-size: .86em; background: rgba(0,69,187,.08); color: var(--accent-ink); padding: 1px 6px; border-radius: 6px; overflow-wrap: anywhere; }
-.wrap { max-width: 1440px; margin: 0 auto; padding: 0 clamp(16px, 3vw, 48px); }
-svg.i { fill: none; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+a { color: var(--blue); text-underline-offset: 3px; }
+a:hover { color: var(--blue-ink); }
+:focus-visible { outline: 3px solid var(--blue); outline-offset: 3px; }
+p { margin: 0; }
+code { font-family: var(--mono); font-size: .86em; padding: 1px 5px; background: rgba(28,38,47,.07); color: var(--ink); overflow-wrap: anywhere; }
+b, strong { font-weight: 700; }
+.sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+svg.ic { width: 22px; height: 22px; flex: none; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: square; stroke-linejoin: miter; }
+
+/* the drawing frame: vertical hairlines down both sides, full-width rules between sections, a square where they cross */
+.wrap { position: relative; width: min(1344px, calc(100% - 2 * var(--inset))); margin-inline: auto; padding-inline: var(--pad); border-inline: 1px solid var(--rule); }
+.block { border-top: 1px solid var(--ink); }
+.block > .wrap { padding-block: clamp(56px, 6.5vw, 104px); }
+.block > .wrap::before, .block > .wrap::after, .hero > .wrap:first-child::before, .hero > .wrap:first-child::after {
+  content: ""; position: absolute; top: -4px; width: 7px; height: 7px; background: var(--ink);
+}
+.block > .wrap::before, .hero > .wrap:first-child::before { left: -4px; }
+.block > .wrap::after, .hero > .wrap:first-child::after { right: -4px; }
+
+/* labels and type */
+.label { font: 500 15px/1.3 var(--mono); letter-spacing: .04em; text-transform: uppercase; color: var(--ink-3); }
+.label .no { color: var(--blue); margin-right: 10px; white-space: nowrap; }
+h1, h2, h3 { margin: 0; text-wrap: balance; }
+p { text-wrap: pretty; }
+h2 { font-size: clamp(38px, 4.6vw, 68px); font-weight: 800; letter-spacing: -0.035em; line-height: 1; }
+h3 { font-size: clamp(21px, 1.6vw, 24px); font-weight: 700; letter-spacing: -0.012em; line-height: 1.22; }
+
+/* buttons: square, ruled */
+.btns { display: flex; flex-wrap: wrap; gap: 12px; }
+.btn { display: inline-flex; align-items: center; gap: 12px; min-height: 50px; padding: 0 20px; font: 500 15px/1.2 var(--mono); letter-spacing: .01em; text-decoration: none; color: var(--ink); background: transparent; border: 1.5px solid var(--ink); transition: background-color .12s, color .12s, border-color .12s; }
+.btn:hover { background: var(--ink); color: var(--paper); }
+.btn.primary { background: var(--blue); border-color: var(--blue); color: #fff; }
+.btn.primary:hover { background: var(--blue-ink); border-color: var(--blue-ink); }
+.btn.solid { background: var(--ink); color: var(--paper); }
+.btn.solid:hover { background: var(--blue); border-color: var(--blue); color: #fff; }
+.btn.sm { min-height: 40px; padding: 0 14px; font-size: 14px; }
+.btn[hidden] { display: none; }
 
 /* top bar */
-.bar { position: sticky; top: 0; z-index: 10; background: rgba(243,244,250,.88); backdrop-filter: saturate(1.4) blur(10px); -webkit-backdrop-filter: saturate(1.4) blur(10px); border-bottom: 1px solid var(--line); }
-.bar .wrap { display: flex; align-items: center; gap: 20px; min-height: 68px; }
-.bar .home { display: flex; align-items: center; flex: none; }
-.bar .home img { height: 34px; width: auto; }
-.bar nav { display: flex; flex-wrap: wrap; gap: 4px 22px; margin-left: auto; }
-.bar nav a { color: var(--ink); text-decoration: none; font-weight: 600; font-size: 16px; }
-.bar nav a:hover { color: var(--accent); }
-.bar .gh { flex: none; }
-
-/* buttons and chips */
-.btns { display: flex; flex-wrap: wrap; gap: 12px; }
-.btn { display: inline-flex; align-items: center; gap: 10px; padding: 13px 20px; border-radius: 14px; font: 700 17px/1.2 Figtree, system-ui, sans-serif; text-decoration: none; border: 2px solid var(--accent-line); background: var(--card); color: var(--accent-ink); box-shadow: 0 1px 2px rgba(20,26,51,.06); transition: transform .12s, box-shadow .12s, border-color .12s; }
-.btn:hover { transform: translateY(-1px); border-color: var(--accent); box-shadow: 0 6px 18px rgba(0,69,187,.14); }
-.btn:focus-visible { outline: 3px solid var(--accent); outline-offset: 3px; }
-.btn svg { width: 20px; height: 20px; flex: none; stroke: currentColor; }
-.btn.primary { background: var(--accent); border-color: var(--accent); color: #fff; }
-.btn.primary:hover { background: var(--accent-ink); border-color: var(--accent-ink); }
-.btn.film { background: var(--ink); border-color: var(--ink); color: #fff; }
-.btn.small { padding: 9px 14px; font-size: 16px; border-radius: 12px; }
-.btn[hidden] { display: none; }
-.chips { display: flex; flex-wrap: wrap; gap: 8px 10px; }
-.chip { display: inline-flex; align-items: center; gap: 8px; padding: 7px 13px; border-radius: 999px; font-size: 15px; font-weight: 700; background: var(--card); border: 1px solid var(--line); color: var(--ink); }
-.chip svg { width: 17px; height: 17px; flex: none; }
-.chip.blue { background: var(--accent-tint); border-color: var(--accent-line); color: var(--accent-ink); } .chip.blue svg { stroke: var(--accent); }
-.chip.slate { background: var(--slate-tint); color: #3b4552; } .chip.slate svg { stroke: var(--slate); }
-.chip.violet { background: var(--violet-tint); border-color: #ddd0fb; color: var(--violet-ink); } .chip.violet svg { stroke: var(--violet); }
+.bar { position: sticky; top: 0; z-index: 20; background: rgba(255,255,255,.94); backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px); border-bottom: 1px solid var(--ink); }
+.bar .wrap { display: flex; align-items: center; gap: 28px; min-height: 64px; }
+.bar .home img { height: 30px; width: auto; }
+.bar nav { display: flex; gap: 6px 26px; margin-left: auto; }
+.bar nav a { font: 500 14px/1 var(--mono); letter-spacing: .05em; text-transform: uppercase; color: var(--ink); text-decoration: none; padding: 8px 0; border-bottom: 1.5px solid transparent; }
+.bar nav a:hover { color: var(--blue); border-bottom-color: var(--blue); }
 
 /* hero */
-.hero { padding: clamp(28px, 5vw, 64px) 0 clamp(24px, 4vw, 48px); }
-.hero .grid { display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 6fr); gap: clamp(24px, 4vw, 56px); align-items: center; }
-.hero .logo { width: min(420px, 90%); margin: 0 0 10px; }
-.tagline { margin: 0 0 22px; font-size: clamp(22px, 2.3vw, 30px); font-style: italic; font-weight: 600; color: var(--accent-ink); }
-.lede { margin: 0 0 14px; font-size: clamp(18px, 1.5vw, 21px); }
-.lede strong { color: var(--accent-ink); }
-.hero .btns { margin: 26px 0 22px; }
-.giffig { margin: 0; background: var(--card); border: 1px solid var(--line); border-radius: var(--radius); box-shadow: var(--shadow); padding: 12px; }
-.giffig img { width: 100%; border-radius: 12px; aspect-ratio: 4 / 3; object-fit: cover; background: #e9ebf3; }
-.giffig figcaption { padding: 12px 6px 4px; font-size: 15px; color: var(--muted); }
+.hero > .wrap:first-child { padding-block: clamp(40px, 5vw, 76px) clamp(24px, 3vw, 40px); }
+.hero-grid { display: grid; grid-template-columns: minmax(0, 7fr) minmax(0, 5fr); gap: clamp(28px, 4vw, 64px); align-items: start; }
+.kicker { display: flex; align-items: center; gap: 12px; margin-bottom: clamp(18px, 2vw, 28px); }
+.kicker::before { content: ""; width: 10px; height: 10px; background: var(--blue); flex: none; }
+.hero h1 { font-size: clamp(46px, 6.2vw, 96px); font-weight: 800; letter-spacing: -0.042em; line-height: .95; }
+.lede { margin-top: clamp(22px, 2.4vw, 34px); font-size: clamp(19px, 1.45vw, 22px); line-height: 1.5; color: var(--ink-2); max-width: 46em; }
+.lede strong { color: var(--ink); }
+.claim { margin-top: 22px; padding-top: 18px; border-top: 1px solid var(--rule); font-size: clamp(22px, 2vw, 30px); font-weight: 800; letter-spacing: -0.02em; line-height: 1.15; }
+.claim span { color: var(--blue); }
+.hero .btns { margin-top: clamp(26px, 2.6vw, 36px); display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); max-width: 620px; }
+.hero .btns .btn { justify-content: flex-start; }
+@media (max-width: 460px) { .hero .btns { grid-template-columns: minmax(0, 1fr); } }
+[hidden] { display: none !important; }
+.spec .label { display: flex; align-items: center; gap: 9px; }
+.spec .label::before { content: ""; width: 9px; height: 9px; background: var(--green); flex: none; }
+.num .pass { color: var(--green-ink); }
+.hero-fig { margin: 0; }
+.fig-head { display: flex; justify-content: space-between; gap: 16px; padding-bottom: 10px; border-bottom: 1px solid var(--ink); margin-bottom: 12px; }
+.hero-fig .shot { position: relative; background: #e6e6e0; }
+.hero-fig .shot img { width: 100%; aspect-ratio: 4 / 3; object-fit: cover; }
+.hero-fig .shot::before, .hero-fig .shot::after { content: ""; position: absolute; width: 18px; height: 18px; border: 0 solid var(--paper); z-index: 1; }
+.hero-fig .shot::before { top: 10px; left: 10px; border-top-width: 2px; border-left-width: 2px; }
+.hero-fig .shot::after { bottom: 10px; right: 10px; border-bottom-width: 2px; border-right-width: 2px; }
+figcaption, .cap { font-size: 16px; line-height: 1.5; color: var(--ink-2); }
+.hero-fig figcaption { margin-top: 12px; }
 
-/* sections */
-section.block { padding: clamp(36px, 5vw, 64px) 0; }
-section.block + section.block { border-top: 1px solid var(--line); }
-.head { display: flex; align-items: flex-start; gap: 16px; margin-bottom: 26px; }
-.tile { width: 48px; height: 48px; border-radius: 14px; display: grid; place-items: center; flex: none; }
-.tile svg { width: 26px; height: 26px; }
-.tile.sm { width: 40px; height: 40px; border-radius: 12px; }
-.tile.sm svg { width: 22px; height: 22px; }
-.t-blue { background: var(--accent-tint); } .t-blue svg { stroke: var(--accent); }
-.t-green { background: var(--green-tint); } .t-green svg { stroke: var(--green); }
-.t-teal { background: var(--teal-tint); } .t-teal svg { stroke: var(--teal); }
-.t-violet { background: var(--violet-tint); } .t-violet svg { stroke: var(--violet); }
-.t-amber { background: var(--amber-tint); } .t-amber svg { stroke: var(--amber); }
-.t-red { background: var(--red-tint); } .t-red svg { stroke: var(--red); }
-.t-slate { background: var(--slate-tint); } .t-slate svg { stroke: var(--slate); }
-h2 { margin: 0; font-size: clamp(30px, 3.4vw, 44px); font-weight: 900; letter-spacing: -0.025em; line-height: 1.1; }
-.head p { margin: 8px 0 0; color: var(--muted); font-size: 18px; max-width: none; }
-h3 { margin: 0 0 8px; font-size: 22px; font-weight: 800; letter-spacing: -0.01em; line-height: 1.25; }
-.card { background: var(--card); border: 1px solid var(--line); border-radius: var(--radius); box-shadow: var(--shadow); padding: clamp(18px, 2vw, 26px); min-width: 0; }
-.card p { margin: 0 0 10px; }
-.card p:last-child { margin-bottom: 0; }
-.cols-3 { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 20px; }
-.cols-2 { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 20px; }
-.cols-4 { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 20px; }
-.gap { margin-top: 20px; }
-
-/* results */
-.stat { border-top: 6px solid var(--c); }
-.stat .top { display: flex; align-items: center; gap: 14px; margin-bottom: 12px; }
-.stat .big { font-size: clamp(44px, 4.6vw, 64px); font-weight: 900; letter-spacing: -0.03em; line-height: 1; color: var(--c); font-variant-numeric: tabular-nums; }
-.stat h3 { color: var(--ink); }
-.stat.green { --c: var(--green); } .stat.teal { --c: var(--teal); } .stat.violet { --c: var(--violet); }
-.fig { margin: 0; }
-.fig img { width: 100%; border-radius: 12px; border: 1px solid var(--line); background: #fff; }
-.fig figcaption { margin-top: 12px; font-size: 15px; color: var(--muted); }
-.fig a.zoom { display: block; cursor: zoom-in; }
-.fig.wide img { max-width: 1200px; margin: 0 auto; }
-.fig.wide figcaption { max-width: 1200px; margin-left: auto; margin-right: auto; }
-.fig h3 { margin-bottom: 12px; }
-.where-note { margin-top: 18px; font-size: 16px; color: var(--muted); }
-
-table.faults { width: 100%; border-collapse: collapse; font-size: 17px; }
-table.faults th { text-align: left; font-size: 15px; font-weight: 800; color: var(--muted); padding: 10px 12px; border-bottom: 2px solid var(--line); }
-table.faults td { padding: 12px; border-bottom: 1px solid var(--line); vertical-align: top; }
-table.faults tr:last-child td { border-bottom: 0; }
-table.faults td.n { font-weight: 900; font-size: 20px; color: var(--violet); text-align: center; white-space: nowrap; }
-table.faults th.n { text-align: center; }
-table.faults td.f { font-weight: 700; width: 32%; }
-.okmark { display: inline-flex; align-items: center; gap: 6px; font-weight: 700; color: var(--green-ink); }
-
-/* how it works */
-.step { position: relative; }
-.step .no { position: absolute; top: 18px; right: 20px; font-size: 44px; font-weight: 900; color: #eef0f7; line-height: 1; }
-.step .tile { margin-bottom: 14px; }
-.rules { margin: 10px 0 0; padding: 0; list-style: none; display: grid; gap: 6px; }
-.rules li { display: flex; gap: 8px; font-size: 17px; }
-.rules li::before { content: ""; width: 8px; height: 8px; border-radius: 50%; background: var(--red); flex: none; margin-top: 9px; }
-
-/* what runs where */
-.place { border-left: 6px solid var(--c); }
-.place.blue { --c: var(--accent); } .place.teal { --c: var(--teal); } .place.amber { --c: var(--amber); }
-.place .role { display: inline-block; margin: 0 0 12px; padding: 3px 11px; border-radius: 999px; font-size: 15px; font-weight: 800; background: var(--accent-tint); color: var(--accent-ink); }
-.place.teal .role { background: var(--teal-tint); color: var(--teal-ink); }
-.place.amber .role { background: var(--amber-tint); color: var(--amber-ink); }
-.place ul { margin: 0; padding-left: 20px; }
-.place li { margin-bottom: 8px; }
-.place li:last-child { margin-bottom: 0; }
-.callout { display: flex; align-items: center; gap: 16px; padding: 18px 22px; border-radius: var(--radius); background: var(--accent-tint); border: 1px solid var(--accent-line); color: var(--accent-ink); font-size: clamp(20px, 2vw, 26px); font-weight: 800; letter-spacing: -0.01em; }
-.callout .tile { background: #fff; }
-
-/* photos */
-.photos { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 16px; }
-.photo { margin: 0; background: var(--card); border: 1px solid var(--line); border-radius: 16px; box-shadow: var(--shadow); padding: 10px; }
-.photo img { width: 100%; aspect-ratio: 4 / 3; object-fit: cover; border-radius: 10px; background: #e9ebf3; }
-.photo figcaption { padding: 10px 4px 2px; font-size: 15px; color: var(--muted); }
-
-/* try it */
-.try { display: flex; flex-direction: column; gap: 12px; text-decoration: none; color: inherit; transition: transform .12s, box-shadow .12s, border-color .12s; }
-.try:hover { transform: translateY(-2px); border-color: var(--accent-line); box-shadow: 0 10px 30px rgba(0,69,187,.12); }
-.try:focus-visible { outline: 3px solid var(--accent); outline-offset: 3px; }
-.try .go { margin-top: auto; display: inline-flex; align-items: center; gap: 8px; font-weight: 800; color: var(--accent); }
-.try .go svg { width: 18px; height: 18px; stroke: currentColor; }
-.try[hidden] { display: none; }
-.try p { margin: 0; }
-
-/* scope */
-.scope .card h3 { font-size: 19px; }
-.scope .card p { font-size: 17px; color: #3b4552; }
-
-footer { padding: 36px 0 48px; border-top: 1px solid var(--line); }
-footer .wrap { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 18px 24px; align-items: center; }
-footer img { width: 54px; height: 54px; }
-footer p { margin: 0; font-size: 15px; color: var(--muted); }
-footer p strong { color: var(--ink); }
-footer .disclaimer { font-size: 17px; font-weight: 800; color: var(--ink); margin-bottom: 4px; }
-
-@media (max-width: 1180px) {
-  .cols-4 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-  .photos { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-  .bar nav { gap: 4px 16px; }
+/* the force trace under the hero: flat through air, the jump at contact, the stop 5.00 mm on */
+.traceband { position: relative; height: 96px; margin-top: 40px; }
+.traceband svg { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; }
+.traceband path { fill: none; stroke: var(--ink); stroke-width: 1.5; vector-effect: non-scaling-stroke; stroke-linejoin: miter; }
+.traceband .stopmark { position: absolute; left: var(--stop); top: var(--sy); width: 12px; height: 12px; margin: -6px 0 0 -6px; background: var(--green); }
+.traceband .dim { position: absolute; left: var(--contact); width: calc(var(--stop) - var(--contact)); top: 6px; height: 12px; border: solid var(--blue); border-width: 0 1.5px; }
+.traceband .dim::before { content: ""; position: absolute; left: 0; right: 0; top: 5px; border-top: 1.5px solid var(--blue); }
+.traceband .dim span { position: absolute; right: 0; bottom: 100%; margin-bottom: 4px; font: 700 15px/1 var(--mono); color: var(--blue); white-space: nowrap; }
+.traceband .tag { position: absolute; font: 500 14px/1 var(--mono); letter-spacing: .04em; text-transform: uppercase; color: var(--ink-3); white-space: nowrap; }
+.traceband .tag.air { left: 0; bottom: 18px; }
+.traceband .contactline { position: absolute; left: var(--contact); top: 6px; bottom: 8px; border-left: 1px dashed var(--ink); }
+@media (prefers-reduced-motion: no-preference) {
+  .traceband svg { animation: reveal 1.7s cubic-bezier(.6, 0, .2, 1) .25s both; }
+  .traceband .stopmark, .traceband .dim { animation: fadein .4s ease-out 1.85s both; }
 }
-@media (max-width: 980px) {
-  .hero .grid { grid-template-columns: minmax(0, 1fr); }
-  .cols-3 { grid-template-columns: minmax(0, 1fr); }
+@keyframes reveal { from { clip-path: inset(0 100% 0 0); } to { clip-path: inset(0 0 0 0); } }
+@keyframes fadein { from { opacity: 0; } to { opacity: 1; } }
+
+/* the hero's spec strip */
+.specstrip { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); margin: 0; border-top: 1px solid var(--ink); }
+.specstrip > div { padding: 18px 24px 22px; border-left: 1px solid var(--rule); }
+.specstrip > div:first-child { border-left: 0; padding-left: 0; }
+.specstrip dt { margin-bottom: 6px; }
+.specstrip dd { margin: 0; font-size: 17px; font-weight: 600; line-height: 1.4; }
+.hero > .wrap + .wrap { padding-bottom: 0; }
+
+/* section heads: number and name on the left, the heading on the right */
+.sec-head { display: grid; grid-template-columns: minmax(0, 3fr) minmax(0, 9fr); gap: 24px clamp(24px, 3vw, 48px); margin-bottom: clamp(36px, 4vw, 60px); }
+.sec-no { display: flex; gap: 12px; align-items: baseline; padding-top: 10px; }
+.sec-no .no { color: var(--blue); }
+.sec-head .intro { margin-top: 18px; font-size: clamp(18px, 1.35vw, 21px); line-height: 1.55; color: var(--ink-2); max-width: 54em; }
+
+/* results: the spec row */
+.spec { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); border-top: 2px solid var(--ink); border-bottom: 1px solid var(--ink); }
+.spec-item { padding: 26px clamp(20px, 2.4vw, 36px) 34px; border-left: 1px solid var(--rule); min-width: 0; }
+.spec-item:first-child { border-left: 0; padding-left: 0; }
+.num { margin: 18px 0 20px; font-size: clamp(84px, 9.6vw, 148px); font-weight: 800; letter-spacing: -0.055em; line-height: .84; font-variant-numeric: tabular-nums; color: var(--ink); }
+.num .den { color: var(--ink-3); font-weight: 500; letter-spacing: -0.04em; }
+.spec-item h3 { margin-bottom: 10px; }
+.spec-item p:last-child { font-size: 17px; color: var(--ink-2); }
+
+/* figures: caption column on the left, the figure on the right */
+.figrow { display: grid; grid-template-columns: minmax(0, 3fr) minmax(0, 9fr); gap: 24px clamp(24px, 3vw, 48px); margin: 0; padding-top: clamp(32px, 3.4vw, 48px); margin-top: clamp(32px, 3.4vw, 48px); border-top: 1px solid var(--rule); }
+.figrow .side h3 { margin: 12px 0 12px; }
+.figrow .side .cap + .cap { margin-top: 10px; }
+a.zoom { display: block; cursor: zoom-in; }
+a.zoom img { width: 100%; }
+.pair { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: clamp(24px, 3vw, 48px); padding-top: clamp(32px, 3.4vw, 48px); margin-top: clamp(32px, 3.4vw, 48px); border-top: 1px solid var(--rule); }
+.pair figure { margin: 0; min-width: 0; }
+.pair h3 { margin: 10px 0 16px; }
+.pair figcaption { margin-top: 14px; }
+.pair .fig-text { display: contents; }
+
+/* the faults table */
+table.faults { width: 100%; border-collapse: collapse; font-size: 17px; }
+table.faults th { text-align: left; font: 500 14px/1.3 var(--mono); letter-spacing: .05em; text-transform: uppercase; color: var(--ink-3); padding: 0 16px 12px 0; border-bottom: 1px solid var(--ink); }
+table.faults td { padding: 16px 16px 16px 0; border-bottom: 1px solid var(--rule); vertical-align: top; line-height: 1.5; }
+table.faults td.f { font-weight: 700; width: 30%; }
+table.faults td.n, table.faults th.n { width: 92px; text-align: right; padding-right: 32px; }
+table.faults td.n { font: 700 28px/1 var(--mono); color: var(--blue); padding-top: 14px; }
+table.faults td.w { color: var(--ink-2); }
+.method { display: grid; grid-template-columns: minmax(0, 3fr) minmax(0, 9fr); gap: 12px clamp(24px, 3vw, 48px); margin-top: clamp(32px, 3.4vw, 48px); padding-top: 22px; border-top: 1px solid var(--ink); }
+.method p:last-child { font-size: 16px; color: var(--ink-2); max-width: 64em; }
+
+/* the film */
+.film-frame { position: relative; aspect-ratio: 16 / 9; background: var(--night); }
+.film-frame iframe, .film-play { position: absolute; inset: 0; width: 100%; height: 100%; border: 0; }
+.film-play { padding: 0; margin: 0; cursor: pointer; background: var(--night); display: block; }
+.film-play img { width: 100%; height: 100%; object-fit: cover; opacity: .9; transition: opacity .15s; }
+.film-play:hover img { opacity: 1; }
+.film-play .play { position: absolute; left: 0; bottom: 0; display: inline-flex; align-items: center; gap: 14px; padding: 18px 26px; background: var(--blue); color: #fff; font: 500 16px/1 var(--mono); letter-spacing: .02em; transition: background-color .12s; }
+.film-play .play svg.ic { width: 24px; height: 24px; fill: currentColor; }
+.film-play:hover .play, .film-play:focus-visible .play { background: var(--ink); }
+.film .side .btns { margin-top: 18px; }
+.film-title { font-size: clamp(28px, 2.6vw, 40px); letter-spacing: -0.03em; line-height: 1.05; margin: 14px 0; }
+.film .side .cap + .cap { margin-top: 10px; }
+.film[hidden] { display: none; }
+
+/* how it works: the trace figure and the steps as ruled rows */
+.tracefig svg { display: block; width: 100%; height: auto; }
+.tracefig .t-mob { display: none; }
+.tracekey { list-style: none; margin: 14px 0 0; padding: 0; display: grid; gap: 8px; }
+.tracekey li { display: grid; grid-template-columns: 30px minmax(0, 1fr); gap: 10px; font-size: 16px; color: var(--ink-2); line-height: 1.45; }
+.tracekey b { display: inline-grid; place-items: center; width: 24px; height: 24px; border: 1.5px solid var(--ink); font: 700 13px/1 var(--mono); color: var(--ink); }
+.tracekey li.stop b { border-color: var(--blue); color: var(--blue); }
+ol.steps { list-style: none; margin: clamp(40px, 4.4vw, 64px) 0 0; padding: 0; border-top: 2px solid var(--ink); }
+.step { display: grid; grid-template-columns: minmax(0, 3fr) minmax(0, 9fr); gap: 14px clamp(24px, 3vw, 48px); padding: clamp(24px, 2.6vw, 36px) 0; border-bottom: 1px solid var(--rule); }
+.step:last-child { border-bottom: 1px solid var(--ink); }
+.step-head { display: grid; grid-template-columns: auto auto; justify-content: start; align-items: center; gap: 12px 16px; }
+.step-head .label { grid-column: 1 / -1; }
+.step-head svg.ic { width: 30px; height: 30px; color: var(--blue); }
+.step-head h3 { font-size: clamp(22px, 1.9vw, 28px); letter-spacing: -0.02em; }
+.step-body p { font-size: clamp(18px, 1.3vw, 20px); color: var(--ink-2); max-width: 52em; }
+.step-head { grid-template-columns: 30px minmax(0, 1fr); align-content: start; }
+ul.rules { list-style: none; margin: 0; padding: 0; border-top: 1px solid var(--ink); }
+ul.rules li { display: grid; grid-template-columns: minmax(0, 4fr) minmax(0, 8fr); gap: 4px 24px; padding: 12px 0; border-bottom: 1px solid var(--rule); font-size: 17px; }
+ul.rules .k { font: 700 15px/1.6 var(--mono); text-transform: uppercase; letter-spacing: .03em; color: var(--ink); display: flex; gap: 12px; align-items: baseline; }
+ul.rules .k::before { content: ""; width: 9px; height: 9px; background: var(--ink); flex: none; transform: translateY(-1px); }
+ul.rules li:first-child .k::before { background: var(--blue); }
+ul.rules .v { color: var(--ink-2); }
+
+/* what runs where: the one dark band */
+.dark { background: var(--night); color: var(--night-text); border-top-color: var(--night); }
+.dark > .wrap { border-color: var(--night-rule); }
+.dark > .wrap::before, .dark > .wrap::after { background: var(--night-blue); }
+.dark .label { color: var(--night-soft); }
+.dark .label .no, .dark .sec-no .no { color: var(--night-blue); }
+.dark .sec-head .intro, .dark figcaption { color: var(--night-soft); }
+.dark code { background: rgba(255,255,255,.09); color: var(--night-text); }
+.places { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); border-top: 2px solid var(--night-text); border-bottom: 1px solid var(--night-rule); }
+.place { padding: 26px clamp(20px, 2.4vw, 36px) 32px; border-left: 1px solid var(--night-rule); min-width: 0; }
+.place:first-child { border-left: 0; padding-left: 0; }
+.place .role { display: flex; align-items: center; gap: 10px; margin-bottom: 14px; color: var(--night-blue); }
+.place .role svg.ic { width: 20px; height: 20px; }
+.place h3 { margin-bottom: 14px; color: #fff; }
+.place ul { list-style: none; margin: 0; padding: 0; }
+.place li { position: relative; padding-left: 20px; margin-top: 10px; font-size: 17px; color: var(--night-soft); line-height: 1.55; }
+.place li::before { content: ""; position: absolute; left: 0; top: .62em; width: 7px; height: 7px; background: var(--night-blue); }
+.place li b { color: var(--night-text); }
+.arch { margin: clamp(40px, 4.4vw, 64px) 0 0; }
+.arch .fig-head { border-bottom-color: var(--night-rule); }
+.arch figcaption { margin-top: 16px; max-width: 64em; }
+.statement { display: flex; align-items: flex-start; gap: 18px; margin-top: clamp(40px, 4.4vw, 64px); padding-top: clamp(24px, 2.6vw, 36px); border-top: 2px solid var(--night-text); font-size: clamp(28px, 3.4vw, 50px); font-weight: 800; letter-spacing: -0.03em; line-height: 1.06; color: #fff; }
+.statement svg.ic { width: clamp(30px, 3vw, 44px); height: clamp(30px, 3vw, 44px); color: var(--night-blue); margin-top: .1em; }
+
+/* on the desk: a contact sheet */
+.photos { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 2px; background: var(--ink); border: 2px solid var(--ink); }
+.photo { margin: 0; background: var(--paper); min-width: 0; }
+.photo img { width: 100%; aspect-ratio: 4 / 3; object-fit: cover; background: #e6e6e0; }
+.photo figcaption { padding: 12px 14px 16px; font-size: 15px; }
+.photo .label { display: block; margin-bottom: 4px; font-size: 14px; }
+
+/* try it: ruled rows, not cards */
+.trylist { border-top: 2px solid var(--ink); }
+.tryrow { display: grid; grid-template-columns: 64px minmax(0, 1fr) auto; align-items: center; gap: 12px clamp(20px, 2.6vw, 40px); padding: clamp(20px, 2.2vw, 30px) clamp(8px, 1vw, 16px); border-bottom: 1px solid var(--ink); color: var(--ink); text-decoration: none; transition: background-color .14s, color .14s; }
+.tryrow[hidden] { display: none; }
+.tryrow .tr-ic { display: grid; place-items: center; width: 56px; height: 56px; border: 1.5px solid currentColor; }
+.tryrow .tr-ic svg.ic { width: 26px; height: 26px; }
+.tryrow h3 { font-size: clamp(24px, 2.2vw, 32px); letter-spacing: -0.025em; }
+.tryrow p { margin-top: 6px; font-size: 17px; color: var(--ink-2); max-width: 60em; transition: color .14s; }
+.tryrow .go { display: inline-flex; align-items: center; gap: 10px; font: 500 15px/1 var(--mono); color: var(--blue); white-space: nowrap; transition: color .14s; }
+.tryrow .go svg.ic { transition: transform .14s; }
+.tryrow:hover, .tryrow:focus-visible { background: var(--ink); color: var(--paper); outline-offset: 0; }
+.tryrow:hover p, .tryrow:focus-visible p { color: #C9D1D9; }
+.tryrow:hover .go, .tryrow:focus-visible .go { color: var(--paper); }
+.tryrow:hover .go svg.ic { transform: translateX(4px); }
+
+/* what this is not */
+.nots { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); border-top: 2px solid var(--ink); border-bottom: 1px solid var(--ink); }
+.not { padding: 26px clamp(18px, 2vw, 30px) 32px; border-left: 1px solid var(--rule); min-width: 0; }
+.not:first-child { border-left: 0; padding-left: 0; }
+.not svg.ic { width: 28px; height: 28px; color: var(--ink); margin-bottom: 18px; }
+.not h3 { margin-bottom: 10px; font-size: 21px; }
+.not p { font-size: 17px; color: var(--ink-2); }
+
+/* footer */
+.foot { background: var(--night); color: var(--night-soft); border-top: 1px solid var(--night); }
+.foot .wrap { border-color: var(--night-rule); padding-block: 0 clamp(40px, 4vw, 64px); }
+.foot .traceband { height: 72px; margin: 0 0 clamp(28px, 3vw, 44px); }
+.foot .traceband path { stroke: var(--night-soft); }
+.foot .traceband .stopmark { background: var(--green); }
+.foot-grid { display: grid; grid-template-columns: minmax(0, 3fr) minmax(0, 9fr); gap: 24px clamp(24px, 3vw, 48px); padding-top: clamp(24px, 2.6vw, 36px); border-top: 1px solid var(--night-rule); }
+.foot-grid img { width: min(220px, 100%); }
+.foot p { font-size: 16px; line-height: 1.6; }
+.foot p + p { margin-top: 8px; }
+.foot .disclaimer { font-size: clamp(22px, 2vw, 28px); font-weight: 800; letter-spacing: -0.02em; line-height: 1.2; color: #fff; margin-bottom: 14px; }
+.foot strong { color: var(--night-text); }
+.foot a { color: var(--night-blue); }
+
+/* widths */
+@media (max-width: 1180px) {
+  .bar nav { gap: 6px 18px; }
+  .nots { grid-template-columns: repeat(2, minmax(0, 1fr)); border-bottom: 0; }
+  .not { border-bottom: 1px solid var(--ink); }
+  .not:nth-child(3) { border-left: 0; padding-left: 0; }
+  .photos { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+@media (max-width: 1040px) {
   .bar nav { display: none; }
   .bar .gh { margin-left: auto; }
+  .hero-grid { grid-template-columns: minmax(0, 1fr); }
+  .hero-fig { max-width: 720px; }
+  .sec-head, .figrow, .method, .step, .foot-grid { grid-template-columns: minmax(0, 1fr); }
+  .sec-no { padding-top: 0; }
+  .places { grid-template-columns: minmax(0, 1fr); border-bottom: 0; }
+  .place { border-left: 0; padding-left: 0; padding-right: 0; border-bottom: 1px solid var(--night-rule); }
 }
 @media (max-width: 760px) {
+  :root { --inset: 0px; --pad: 20px; }
   body { font-size: 17px; }
-  .cols-2, .cols-4 { grid-template-columns: minmax(0, 1fr); }
-  .head { gap: 12px; }
-  .tile { width: 42px; height: 42px; }
-  .tile svg { width: 23px; height: 23px; }
-  .btn { flex: 1 1 100%; justify-content: center; }
-  .bar .gh { flex: none; }
+  .wrap { border-inline: 0; }
+  .block > .wrap::before, .block > .wrap::after, .hero > .wrap:first-child::before, .hero > .wrap:first-child::after { display: none; }
+  .bar .home img { height: 26px; }
   .bar .gh .lbl { display: none; }
+  .bar .gh { flex: none; }
+  .fig-head > span + span { display: none; }
+  a.zoom::after { content: "Tap to open full size"; display: block; margin-top: 8px; font: 500 14px/1.3 var(--mono); letter-spacing: .03em; color: var(--blue); }
+  .dark a.zoom::after { color: var(--night-blue); }
+  .btn { flex: 1 1 100%; justify-content: center; }
+  .specstrip { grid-template-columns: minmax(0, 1fr); }
+  .specstrip > div { border-left: 0; padding: 14px 0 16px; border-top: 1px solid var(--rule); }
+  .specstrip > div:first-child { border-top: 0; }
+  .spec { grid-template-columns: minmax(0, 1fr); border-bottom: 0; }
+  .spec-item { border-left: 0; padding: 24px 0 28px; border-bottom: 1px solid var(--ink); }
+  .num { font-size: clamp(84px, 26vw, 120px); }
+  .pair { grid-template-columns: minmax(0, 1fr); }
   table.faults thead { display: none; }
   table.faults, table.faults tbody, table.faults tr, table.faults td { display: block; width: 100%; }
-  table.faults tr { padding: 12px 0; border-bottom: 1px solid var(--line); }
-  table.faults tr:last-child { border-bottom: 0; }
-  table.faults td { border: 0; padding: 3px 0; }
+  table.faults tr { padding: 16px 0; border-bottom: 1px solid var(--rule); }
+  table.faults td { border: 0; padding: 3px 0; text-align: left; }
   table.faults td.f { width: 100%; font-size: 18px; }
-  table.faults td.n { text-align: left; font-size: 16px; }
-  table.faults td.n::after { content: " runs"; font-weight: 700; color: var(--muted); }
+  table.faults td.n { width: auto; text-align: left; padding: 4px 0; font-size: 18px; }
+  table.faults td.n::after { content: " runs"; font: 500 15px var(--mono); color: var(--ink-3); }
   table.faults td.n.one::after { content: " test"; }
-  .callout { font-size: 19px; padding: 16px; }
-  .head { display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: center; gap: 12px 14px; }
-  .head > div { display: contents; }
-  .head p { grid-column: 1 / -1; margin-top: 0; }
-}
-@media (max-width: 520px) {
+  .tracefig .t-desk { display: none; }
+  .tracefig .t-mob { display: block; }
+  ul.rules li { grid-template-columns: minmax(0, 1fr); }
+  .nots { grid-template-columns: minmax(0, 1fr); }
+  .not, .not:nth-child(3) { border-left: 0; padding: 22px 0 26px; }
   .photos { grid-template-columns: minmax(0, 1fr); }
-  .tagline { font-size: 20px; }
-  .step .no { font-size: 36px; }
+  .tryrow { grid-template-columns: 48px minmax(0, 1fr); padding-inline: 0; align-items: start; }
+  .tryrow .tr-ic { width: 46px; height: 46px; }
+  .tryrow .go { grid-column: 2; }
+  .traceband .tag.air { display: none; }
+  .film-play .play { padding: 14px 18px; font-size: 15px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  html { scroll-behavior: auto; }
+  *, *::before, *::after { transition: none !important; animation: none !important; }
 }
 </style>
 </head>
 <body>
 
+<svg width="0" height="0" style="position:absolute" aria-hidden="true" focusable="false">
+  <!-- Puncture's own icons: 24 px grid, 2 px strokes, square ends, mitred corners -->
+  <symbol id="i-touch" viewBox="0 0 24 24"><path d="M9 2h6v5H9z M12 7v9 M2 17h20 M4 22l3-3 M10 22l3-3 M16 22l3-3"/></symbol>
+  <symbol id="i-depth" viewBox="0 0 24 24"><path d="M3 3h10 M3 21h10 M8 3v18 M5 6l3-3 3 3 M5 18l3 3 3-3 M17 3v18 M17 7h4 M17 12h4 M17 17h4"/></symbol>
+  <symbol id="i-stop" viewBox="0 0 24 24"><path d="M8 2h8l6 6v8l-6 6H8l-6-6V8z M8 12h8"/></symbol>
+  <symbol id="i-chip" viewBox="0 0 24 24"><path d="M6 6h12v12H6z M10 10h4v4h-4z M9 2v4 M15 2v4 M9 18v4 M15 18v4 M2 9h4 M2 15h4 M18 9h4 M18 15h4"/></symbol>
+  <symbol id="i-shield" viewBox="0 0 24 24"><path d="M12 2l8 3v8l-8 9-8-9V5z M8 12l3 3 5-6"/></symbol>
+  <symbol id="i-swap" viewBox="0 0 24 24"><path d="M3 8h16 M15 4l4 4-4 4 M21 16H5 M9 12l-4 4 4 4"/></symbol>
+  <symbol id="i-board" viewBox="0 0 24 24"><path d="M2 5h20v14H2z M6 9h5v6H6z M15 9h3 M15 12h3 M15 15h3 M6 2v3 M10 2v3 M14 2v3 M18 2v3"/></symbol>
+  <symbol id="i-play" viewBox="0 0 24 24"><path d="M6 3l14 9-14 9z"/></symbol>
+  <symbol id="i-sim" viewBox="0 0 24 24"><path d="M2 4h20v13H2z M8 21h8 M12 17v4 M5 13h4l2-5 2 3h6"/></symbol>
+  <symbol id="i-doc" viewBox="0 0 24 24"><path d="M4 2h11l5 5v15H4z M15 2v5h5 M8 11h8 M8 15h8 M8 7h3"/></symbol>
+  <symbol id="i-code" viewBox="0 0 24 24"><path d="M8 6l-6 6 6 6 M16 6l6 6-6 6 M14 3l-4 18"/></symbol>
+  <symbol id="i-arrow" viewBox="0 0 24 24"><path d="M3 12h16 M13 6l6 6-6 6"/></symbol>
+  <symbol id="i-not" viewBox="0 0 24 24"><path d="M3 3h18v18H3z M3 21L21 3"/></symbol>
+</svg>
+
 <header class="bar">
   <div class="wrap">
-    <a class="home" href="/" aria-label="Puncture, home"><img src="/assets/puncture-logo.png" alt="Puncture" width="116" height="34"></a>
+    <a class="home" href="/" aria-label="Puncture, home"><img src="/assets/puncture-logo.png" alt="Puncture" width="102" height="30"></a>
     <nav aria-label="Sections">
       <a href="#results">Results</a>
       <a href="#how">How it works</a>
@@ -232,167 +366,230 @@ footer .disclaimer { font-size: 17px; font-weight: 800; color: var(--ink); margi
       <a href="#try">Try it</a>
       <a href="/simulator/">Simulator</a>
     </nav>
-    <a class="btn small gh" href="https://github.com/faith-ogun/Puncture" aria-label="Code on GitHub"><svg class="i" viewBox="0 0 24 24"><path d="M16 18l6-6-6-6M8 6l-6 6 6 6"/></svg><span class="lbl">Code on GitHub</span></a>
+    <a class="btn sm gh" href="https://github.com/faith-ogun/Puncture" aria-label="Code on GitHub"><svg class="ic" aria-hidden="true"><use href="#i-code"/></svg><span class="lbl">Code on GitHub</span></a>
   </div>
 </header>
 
 <main>
-<section class="hero">
-  <div class="wrap grid">
-    <div>
-      <h1 style="margin:0"><img class="logo" src="/assets/puncture-logo.png" alt="Puncture" width="1129" height="332"></h1>
-      <p class="tagline">a needle that knows how deep it is</p>
-      <p class="lede">A servo drives a syringe needle into silicone practice skin. <strong>QNX 8.0</strong> finds the skin by touch, measures depth from that contact point and stops the needle <strong>5 mm past it</strong>, or sooner if the needle meets something hard or the force signal is lost, whatever its AI is doing.</p>
-      <p class="lede"><strong>The AI sets the speed. QNX owns the stop.</strong></p>
-      <div class="btns">
-        <a class="btn film" id="filmBtn" href="#" hidden target="_blank" rel="noopener"><svg class="i" viewBox="0 0 24 24"><path d="M6 4l14 8-14 8z"/></svg>Watch the film</a>
-        <a class="btn primary" href="/simulator/"><svg class="i" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="13" rx="2"/><path d="M8 21h8M12 17v4M7 12l3-3 3 3 4-4"/></svg>Try the simulator</a>
-        <a class="btn" href="/codelab/"><svg class="i" viewBox="0 0 24 24"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20V3H6.5A2.5 2.5 0 0 0 4 5.5v14zM20 17v4H6.5A2.5 2.5 0 0 1 4 18.5"/><path d="M9 7h7M9 11h5"/></svg>Codelab companion</a>
-        <a class="btn" href="https://github.com/faith-ogun/Puncture"><svg class="i" viewBox="0 0 24 24"><path d="M16 18l6-6-6-6M8 6l-6 6 6 6"/></svg>Code on GitHub</a>
+<section class="hero" aria-labelledby="hero-title">
+  <div class="wrap">
+    <div class="hero-grid">
+      <div>
+        <p class="kicker label">A needle insertion test rig</p>
+        <h1 id="hero-title"><span class="sr">Puncture: </span>a needle that knows how deep it is</h1>
+        <p class="lede">A servo drives a syringe needle into silicone practice skin. <strong>QNX 8.0</strong> finds the skin by touch, measures depth from that contact point and stops the needle <strong>5 mm past it</strong>, or sooner if the needle meets something hard or the force signal is lost, whatever its AI is doing.</p>
+        <p class="claim">The AI sets the speed. <span>QNX owns the stop.</span></p>
+        <div class="btns">
+          <a class="btn solid" id="filmBtn" href="#" hidden target="_blank" rel="noopener"><svg class="ic" aria-hidden="true"><use href="#i-play"/></svg>Watch the film</a>
+          <a class="btn primary" href="/simulator/"><svg class="ic" aria-hidden="true"><use href="#i-sim"/></svg>Try the simulator</a>
+          <a class="btn" href="/codelab/"><svg class="ic" aria-hidden="true"><use href="#i-doc"/></svg>Codelab companion</a>
+          <a class="btn" href="https://github.com/faith-ogun/Puncture"><svg class="ic" aria-hidden="true"><use href="#i-code"/></svg>Code on GitHub</a>
+        </div>
       </div>
-      <div class="chips">
-        <span class="chip blue"><svg class="i" viewBox="0 0 24 24"><rect x="5" y="5" width="14" height="14" rx="2"/><path d="M9 1v4M15 1v4M9 19v4M15 19v4M1 9h4M1 15h4M19 9h4M19 15h4"/></svg>QNX 8.0 on QEMU, aarch64</span>
-        <span class="chip violet"><svg class="i" viewBox="0 0 24 24"><path d="M8 21h8M12 17v4M7 4h10l-1 6a4 4 0 0 1-8 0L7 4zM17 5h3v2a3 3 0 0 1-3 3M7 5H4v2a3 3 0 0 0 3 3"/></svg>Robotics &amp; Medical, QNX Global Hackathon 2026</span>
-        <span class="chip slate"><svg class="i" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 8v5M12 16.5v.5"/></svg>Demonstration model, not for clinical use.</span>
+      <figure class="hero-fig">
+        <div class="fig-head label"><span><span class="no">Fig. 1</span>The real rig</span></div>
+        <div class="shot"><img src="/assets/hero.gif" width="840" height="630" alt="On the real rig, the needle comes down on its arm, touches the silicone skin, slows as it goes in and stops 5 mm past the point of contact, where QNX holds it."></div>
+        <figcaption>The real rig: the needle comes down, touches the skin, slows as it goes in and stops 5 mm past the point of contact, where QNX holds it.</figcaption>
+      </figure>
+    </div>
+    <div class="traceband" aria-hidden="true" style="--contact: 81.06%; --stop: 93.06%; --sy: 26.5%">
+      <svg viewBox="0 0 1440 96" preserveAspectRatio="none" focusable="false"><path d="M0.0 88.0 L8.1 88.0 L16.3 88.0 L24.4 88.0 L32.5 88.0 L40.7 88.0 L48.8 88.0 L56.9 88.0 L65.1 88.0 L73.2 88.0 L81.4 88.0 L89.5 88.0 L97.6 88.0 L105.8 88.0 L113.9 88.0 L122.0 88.0 L130.2 88.0 L138.3 88.0 L146.4 88.0 L154.6 88.0 L162.7 88.0 L170.8 88.0 L179.0 88.0 L187.1 88.0 L195.3 88.0 L203.4 88.0 L211.5 88.0 L219.7 88.0 L227.8 88.0 L235.9 88.0 L244.1 88.0 L252.2 88.0 L260.3 88.0 L268.5 88.0 L276.6 88.0 L284.7 88.0 L292.9 88.0 L301.0 88.0 L309.2 88.0 L317.3 88.0 L325.4 88.0 L333.6 88.0 L341.7 88.0 L349.8 88.0 L358.0 88.0 L366.1 88.0 L374.2 88.0 L382.4 88.0 L390.5 88.0 L398.6 88.0 L406.8 88.0 L414.9 88.0 L423.1 88.0 L431.2 88.0 L439.3 88.0 L447.5 88.0 L455.6 88.0 L463.7 88.0 L471.9 88.0 L480.0 88.0 L488.1 88.0 L496.3 88.0 L504.4 88.0 L512.5 88.0 L520.7 88.0 L528.8 88.0 L536.9 88.0 L545.1 88.0 L553.2 88.0 L561.4 88.0 L569.5 88.0 L577.6 88.0 L585.8 88.0 L593.9 88.0 L602.0 88.0 L610.2 88.0 L618.3 88.0 L626.4 88.0 L634.6 88.0 L642.7 88.0 L650.8 88.0 L659.0 88.0 L667.1 88.0 L675.3 88.0 L683.4 88.0 L691.5 88.0 L699.7 88.0 L707.8 88.0 L715.9 88.0 L724.1 88.0 L732.2 88.0 L740.3 88.0 L748.5 88.0 L756.6 88.0 L764.7 88.0 L772.9 88.0 L781.0 88.0 L789.2 88.0 L797.3 88.0 L805.4 88.0 L813.6 88.0 L821.7 88.0 L829.8 88.0 L838.0 88.0 L846.1 88.0 L854.2 88.0 L862.4 88.0 L870.5 88.0 L878.6 88.0 L886.8 88.0 L894.9 88.0 L903.1 88.0 L911.2 88.0 L919.3 88.0 L927.5 88.0 L935.6 88.0 L943.7 88.0 L951.9 88.0 L960.0 88.0 L968.6 88.0 L977.3 88.0 L985.9 88.0 L994.5 88.0 L1003.2 88.0 L1011.8 88.0 L1020.5 88.0 L1029.1 88.0 L1037.7 88.0 L1046.4 88.0 L1055.0 88.0 L1063.6 88.0 L1072.3 88.0 L1080.9 88.0 L1089.5 88.0 L1098.2 88.0 L1106.8 88.0 L1115.5 88.0 L1124.1 88.0 L1132.7 88.0 L1141.4 88.0 L1150.0 88.0 L1158.6 88.0 L1167.3 88.0 L1175.9 66.6 L1184.5 66.8 L1193.2 57.2 L1201.8 53.8 L1210.5 51.6 L1219.1 44.8 L1227.7 40.8 L1236.4 40.8 L1245.0 37.2 L1253.6 35.8 L1262.3 35.4 L1270.9 34.8 L1279.5 33.6 L1288.2 33.4 L1296.8 28.6 L1305.5 27.6 L1314.1 26.0 L1322.7 25.8 L1331.4 25.2 L1340.0 25.4"/></svg>
+      <span class="tag air">Air: the force reads zero</span>
+      <span class="contactline"></span>
+      <span class="dim"><span>5.00 mm past contact</span></span>
+      <span class="stopmark"></span>
+    </div>
+  </div>
+  <div class="wrap">
+    <dl class="specstrip">
+      <div><dt class="label">Platform</dt><dd>QNX 8.0 on QEMU, aarch64</dd></div>
+      <div><dt class="label">Entry</dt><dd>Robotics &amp; Medical, QNX Global Hackathon 2026</dd></div>
+      <div><dt class="label">Status</dt><dd>Demonstration model, not for clinical use.</dd></div>
+    </dl>
+  </div>
+</section>
+
+<section class="block film" id="film" hidden aria-labelledby="film-title">
+  <div class="wrap">
+    <div class="figrow" style="margin-top:0; padding-top:0; border-top:0">
+      <div class="side">
+        <p class="label"><span class="no">Fig. 2</span>The film</p>
+        <h2 class="film-title" id="film-title">Watch the film</h2>
+        <p class="cap">The real rig, the counted runs and the fault tests, with QNX deciding every stop.</p>
+        <p class="cap">The player loads from youtube-nocookie.com only when you press play.</p>
+        <div class="btns"><a class="btn sm" id="filmLink" href="#" target="_blank" rel="noopener"><svg class="ic" aria-hidden="true"><use href="#i-arrow"/></svg>Open on YouTube</a></div>
+      </div>
+      <div class="film-frame">
+        <button class="film-play" type="button" aria-label="Play the film">
+          <img src="/img/film-poster.webp" width="1600" height="900" alt="" loading="lazy">
+          <span class="play"><svg class="ic" aria-hidden="true"><use href="#i-play"/></svg>Play the film</span>
+        </button>
       </div>
     </div>
-    <figure class="giffig">
-      <img src="/assets/hero.gif" width="840" height="630" alt="On the real rig, the needle comes down on its arm, touches the silicone skin, slows as it goes in and stops 5 mm past the point of contact, where QNX holds it.">
-      <figcaption>The real rig: the needle comes down, touches the skin, slows as it goes in and stops 5 mm past the point of contact, where QNX holds it.</figcaption>
-    </figure>
   </div>
 </section>
 
 <section class="block" id="results">
   <div class="wrap">
-    <div class="head">
-      <span class="tile t-green"><svg class="i" viewBox="0 0 24 24"><path d="M22 11.1V12a10 10 0 1 1-5.9-9.1"/><path d="M22 4L12 14l-3-3"/></svg></span>
+    <header class="sec-head">
+      <p class="sec-no label"><span class="no">01</span>Results</p>
       <div>
         <h2>Counted on the real rig</h2>
-        <p>Saturday 12 December 2026, with QNX deciding every stop: an Arduino Uno R3, an MG90S servo and 3 mm silicone practice skin on a lab stand, and QNX 8.0 in QEMU on a laptop.</p>
+        <p class="intro">Saturday 12 December 2026, with QNX deciding every stop: an Arduino Uno R3, an MG90S servo and 3 mm silicone practice skin on a lab stand, and QNX 8.0 in QEMU on a laptop.</p>
       </div>
-    </div>
+    </header>
 
-    <div class="cols-3">
-      <div class="card stat green">
-        <div class="top"><span class="tile sm t-green"><svg class="i" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="5"/><circle cx="12" cy="12" r="1"/></svg></span><span class="big">15 of 15</span></div>
+    <div class="spec">
+      <div class="spec-item">
+        <p class="label">Depth</p>
+        <p class="num"><span class="sr">15 of 15</span><span aria-hidden="true">15<span class="den">/15</span></span></p>
         <h3>depth runs stopped 5.00 mm past contact</h3>
         <p>At three skin heights whose contact points sat about 7 mm apart (39.8 to 47.6 mm below the start). The guard was never told where the skin was; a needle stopping at a fixed 52 mm of travel would have ended 5, 7 and 12 mm into the skin.</p>
       </div>
-      <div class="card stat teal">
-        <div class="top"><span class="tile sm t-teal"><svg class="i" viewBox="0 0 24 24"><path d="M12 14l4-4M3.3 19a10 10 0 1 1 17.4 0"/></svg></span><span class="big">5 of 5</span></div>
+      <div class="spec-item">
+        <p class="label">Speed</p>
+        <p class="num"><span class="sr">5 of 5</span><span aria-hidden="true">5<span class="den">/5</span></span></p>
         <h3>the AI reached the same depth about a quarter sooner</h3>
         <p>A fixed slow speed after contact took 21.7 to 21.8 s from arming to 5.00 mm; the AI planner took 15.8 to 17.6 s. Both stopped at 5.00 mm: the AI sets the speed and the guard sets the stop.</p>
       </div>
-      <div class="card stat violet">
-        <div class="top"><span class="tile sm t-violet"><svg class="i" viewBox="0 0 24 24"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/><path d="M9 12l2 2 4-4"/></svg></span><span class="big">13 of 13</span></div>
+      <div class="spec-item">
+        <p class="label">Faults</p>
+        <p class="num"><span class="sr">13 of 13</span><span aria-hidden="true">13<span class="den">/13</span></span></p>
         <h3>fault tests passed</h3>
         <p>All 12 fault runs stopped or held the needle as designed, and the kernel refused <code>/dev/needle</code> to the AI's security type.</p>
       </div>
     </div>
 
-    <div class="cols-2 gap">
-      <figure class="card fig">
+    <figure class="figrow">
+      <figcaption class="side">
+        <p class="label"><span class="no">Fig. 3</span>15 depth runs</p>
         <h3>Depth is counted from the touch</h3>
-        <a class="zoom" href="/img/depth-chart.webp" aria-label="Open the full-size image"><img src="/img/depth-chart.webp" width="1650" height="830" loading="lazy" alt="Chart of the 15 depth runs at three skin heights: in every run the stop sits 5.00 mm below the skin's surface at contact, while a fixed travel to 52 mm would have ended 5, 7 or 12 mm into the skin."></a>
-        <figcaption>Each run: the skin's surface at contact (bar) and the stop 5.00 mm past it (dot), at the skin's own height, raised on card, and raised on two layers of card. The dashed line is a fixed travel to 52 mm, for comparison.</figcaption>
-      </figure>
-      <figure class="card fig">
-        <h3>The AI sets the speed</h3>
-        <a class="zoom" href="/img/ai-speed.webp" aria-label="Open the full-size image"><img src="/img/ai-speed.webp" width="1600" height="686" loading="lazy" alt="Dot chart of seconds from arming to the stop: the AI planner took 15.8 to 17.6 s and a fixed slow speed took 21.7 to 21.8 s, 5 runs each."></a>
-        <figcaption>Seconds from arming to the stop, 5 runs each with the skin at its own height. The fixed slow speed ran at 80% in air and 10% once touching. Every run stopped 5.00 mm past contact.</figcaption>
-      </figure>
-    </div>
+        <p class="cap">Each run: the skin's surface at contact (bar) and the stop 5.00 mm past it (dot), at the skin's own height, raised on card, and raised on two layers of card. The dashed line is a fixed travel to 52 mm, for comparison.</p>
+      </figcaption>
+      <a class="zoom" href="/img/depth-chart.webp" aria-label="Open the full-size image"><img src="/img/depth-chart.webp" width="1650" height="830" loading="lazy" alt="Chart of the 15 depth runs at three skin heights: in every run the stop sits 5.00 mm below the skin's surface at contact, while a fixed travel to 52 mm would have ended 5, 7 or 12 mm into the skin."></a>
+    </figure>
 
-    <div class="card gap">
-      <h3>Faults: 13 of 13 tests passed</h3>
+    <figure class="figrow">
+      <figcaption class="side">
+        <p class="label"><span class="no">Fig. 4</span>AI against a fixed speed</p>
+        <h3>The AI sets the speed</h3>
+        <p class="cap">Seconds from arming to the stop, 5 runs each with the skin at its own height. The fixed slow speed ran at 80% in air and 10% once touching. Every run stopped 5.00 mm past contact.</p>
+      </figcaption>
+      <a class="zoom" href="/img/ai-speed.webp" aria-label="Open the full-size image"><img src="/img/ai-speed.webp" width="1600" height="686" loading="lazy" alt="Dot chart of seconds from arming to the stop: the AI planner took 15.8 to 17.6 s and a fixed slow speed took 21.7 to 21.8 s, 5 runs each."></a>
+    </figure>
+
+    <div class="figrow">
+      <div class="side">
+        <p class="label"><span class="no">Table 1</span>Fault tests</p>
+        <h3>Faults: 13 of 13 tests passed</h3>
+      </div>
       <table class="faults">
         <thead><tr><th>Fault</th><th class="n">Runs</th><th>What happened</th></tr></thead>
         <tbody>
-          <tr><td class="f">AI planner killed mid-approach</td><td class="n">3</td><td>SLM restarted it; the guard held meanwhile; all 3 ended at 5.00 mm past contact</td></tr>
-          <tr><td class="f">Guard killed after contact</td><td class="n">3</td><td><code>rm_needle</code> stopped the needle as its writer died; SLM brought the guard back idle; the next run stopped at 5.00 mm</td></tr>
-          <tr><td class="f">The laptop's bridge frozen, then killed</td><td class="n">2</td><td>The controller board's own cut-out halted the needle in the air ("CUT-OUT: no word from QNX for 150 ms")</td></tr>
-          <tr><td class="f">Force sensor unplugged mid-press</td><td class="n">2</td><td>Stopped as "signal lost after contact"</td></tr>
-          <tr><td class="f">Force sensor unplugged before the run</td><td class="n">2</td><td>Stopped as "no skin within reach" at 56.9 mm</td></tr>
-          <tr><td class="f">A program of the AI's type opens <code>/dev/needle</code></td><td class="n one">1</td><td>Refused by the kernel ("Operation not permitted"); <code>/dev/force</code> and the guard still reachable</td></tr>
+          <tr><td class="f">AI planner killed mid-approach</td><td class="n">3</td><td class="w">SLM restarted it; the guard held meanwhile; all 3 ended at 5.00 mm past contact</td></tr>
+          <tr><td class="f">Guard killed after contact</td><td class="n">3</td><td class="w"><code>rm_needle</code> stopped the needle as its writer died; SLM brought the guard back idle; the next run stopped at 5.00 mm</td></tr>
+          <tr><td class="f">The laptop's bridge frozen, then killed</td><td class="n">2</td><td class="w">The controller board's own cut-out halted the needle in the air ("CUT-OUT: no word from QNX for 150 ms")</td></tr>
+          <tr><td class="f">Force sensor unplugged mid-press</td><td class="n">2</td><td class="w">Stopped as "signal lost after contact"</td></tr>
+          <tr><td class="f">Force sensor unplugged before the run</td><td class="n">2</td><td class="w">Stopped as "no skin within reach" at 56.9 mm</td></tr>
+          <tr><td class="f">A program of the AI's type opens <code>/dev/needle</code></td><td class="n one">1</td><td class="w">Refused by the kernel ("Operation not permitted"); <code>/dev/force</code> and the guard still reachable</td></tr>
         </tbody>
       </table>
     </div>
 
-    <div class="cols-2 gap">
-      <figure class="card fig">
+    <div class="pair">
+      <figure>
+        <p class="label"><span class="no">Fig. 5</span>tracelogger</p>
         <h3>The kernel's record of a guard kill</h3>
-        <a class="zoom" href="/img/kernel-trace.webp" aria-label="Open the full-size image"><img src="/img/kernel-trace.webp" width="1500" height="1035" loading="lazy" alt="A tracelogger summary of the guard killed on the rig: run armed, rm_needle writer closed with the pin stopped and latched, SLM starts a new guard and restarts the planner."></a>
+        <a class="zoom" href="/img/kernel-trace-v2.webp" aria-label="Open the full-size image"><img src="/img/kernel-trace-v2.webp" width="1632" height="969" loading="lazy" alt="A tracelogger summary of the guard killed on the rig: run armed, rm_needle writer closed with the pin stopped and latched, SLM starts a new guard and restarts the planner."></a>
         <figcaption>In order: run armed, guard killed, <code>rm_needle</code> "writer closed; pin stopped and latched", SLM starts a new guard, SLM restarts the planner.</figcaption>
       </figure>
-      <figure class="card fig">
+      <figure>
+        <p class="label"><span class="no">Fig. 6</span>secpol</p>
         <h3>The kernel keeps the AI off the needle</h3>
-        <a class="zoom" href="/img/secpol.webp" aria-label="Open the full-size image"><img src="/img/secpol.webp" width="1650" height="630" loading="lazy" alt="The security policy probe run as the planner's type on the enforcing image: opening /dev/needle for writing and for reading is refused; /dev/force and the guard are allowed."></a>
+        <a class="zoom" href="/img/secpol-v2.webp" aria-label="Open the full-size image"><img src="/img/secpol-v2.webp" width="1632" height="969" loading="lazy" alt="The security policy probe run as the planner's type on the enforcing image: opening /dev/needle for writing and for reading is refused; /dev/force and the guard are allowed."></a>
         <figcaption>On the enforcing image, a program of the AI planner's security type is refused <code>/dev/needle</code> for writing and for reading. It can still read <code>/dev/force</code> and reach the guard.</figcaption>
       </figure>
     </div>
 
-    <p class="where-note">Depth past contact is the guard's own figure, from the speeds it sent and how long each lasted. Thresholds were set from 30 calibration runs that morning; every counted run used guard commit <code>eb68825</code>. The results are counts and depths: QEMU runs in software emulation, so its timing describes the laptop.</p>
+    <div class="method">
+      <p class="label">Method</p>
+      <p>Depth past contact is the guard's own figure, from the speeds it sent and how long each lasted. Thresholds were set from 30 calibration runs that morning; every counted run used guard commit <code>eb68825</code>. The results are counts and depths: QEMU runs in software emulation, so its timing describes the laptop.</p>
+    </div>
   </div>
 </section>
 
 <section class="block" id="how">
   <div class="wrap">
-    <div class="head">
-      <span class="tile t-blue"><svg class="i" viewBox="0 0 24 24"><path d="M9 6h11M9 12h11M9 18h11M4 6h.01M4 12h.01M4 18h.01"/></svg></span>
+    <header class="sec-head">
+      <p class="sec-no label"><span class="no">02</span>Mechanism</p>
       <div>
         <h2>How it works, in four steps</h2>
-        <p>One force sensor, one guard on QNX that owns the stop, and an AI that can only propose a speed.</p>
+        <p class="intro">One force sensor, one guard on QNX that owns the stop, and an AI that can only propose a speed.</p>
       </div>
-    </div>
-    <div class="cols-4">
-      <div class="card step">
-        <span class="no">1</span>
-        <span class="tile t-blue"><svg class="i" viewBox="0 0 24 24"><path d="M18 11V6a2 2 0 0 0-4 0M14 10V4a2 2 0 0 0-4 0v2M10 10.5V6a2 2 0 0 0-4 0v8"/><path d="M18 8a2 2 0 1 1 4 0v6a8 8 0 0 1-8 8h-2c-2.8 0-4.5-.86-5.99-2.34l-3.6-3.6a2 2 0 0 1 2.83-2.82L7 15"/></svg></span>
-        <h3>Find the skin by touch</h3>
-        <p>A force sensor under the skin reads zero while the needle moves through air and jumps the moment the tip touches. That moment is contact.</p>
+    </header>
+
+    <figure class="figrow" style="margin-top:0">
+      <figcaption class="side">
+        <p class="label"><span class="no">Fig. 7</span>Force against depth</p>
+        <h3>One push into the skin</h3>
+        <p class="cap">Force from a push into the silicone skin on the real rig (11 December 2026, 1 mm/s, recorded without QNX), drawn to 5.00 mm past contact.</p>
+        <ol class="tracekey">
+          <li><b>1</b><span>Through air the sensor reads zero.</span></li>
+          <li><b>2</b><span>Contact: the force jumps.</span></li>
+          <li class="stop"><b>3</b><span>The stop, 5.00 mm past contact, where the guard ends a run.</span></li>
+        </ol>
+        <p class="cap" style="margin-top:12px">Contact is marked where the force, smoothed over 8 samples, first passes 40 counts, the guard's own threshold.</p>
+      </figcaption>
+      <div class="tracefig">
+        <!-- generated by make_site_figures.py (trace-desktop.svg) -->
+        <svg class="t-desk" role="img" aria-label="Force from a push into the skin on the real rig: zero through air, a jump at contact, and the stop 5.00 mm past contact, marked by a dimension line." xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1000 430" font-family="Figtree"><defs><marker id="dimA" viewBox="0 0 10 10" refX="5" refY="5" markerWidth="10" markerHeight="10" orient="auto-start-reverse"><path d="M5 0 L5 10 M0 5 L5 5" stroke="#0045BB" stroke-width="1.5" fill="none"/></marker></defs><line x1="64" x2="980" y1="330.0" y2="330.0" stroke="#CDD0CC" stroke-width="1"/><text x="54" y="335.0" text-anchor="end" font-family="'JetBrains Mono',ui-monospace,monospace" font-size="14" fill="#5F6A75">0</text><line x1="64" x2="980" y1="257.5" y2="257.5" stroke="#CDD0CC" stroke-width="1"/><text x="54" y="262.5" text-anchor="end" font-family="'JetBrains Mono',ui-monospace,monospace" font-size="14" fill="#5F6A75">100</text><line x1="64" x2="980" y1="185.0" y2="185.0" stroke="#CDD0CC" stroke-width="1"/><text x="54" y="190.0" text-anchor="end" font-family="'JetBrains Mono',ui-monospace,monospace" font-size="14" fill="#5F6A75">200</text><line x1="64" x2="980" y1="112.5" y2="112.5" stroke="#CDD0CC" stroke-width="1"/><text x="54" y="117.5" text-anchor="end" font-family="'JetBrains Mono',ui-monospace,monospace" font-size="14" fill="#5F6A75">300</text><line x1="64" x2="980" y1="40.0" y2="40.0" stroke="#CDD0CC" stroke-width="1"/><text x="54" y="45.0" text-anchor="end" font-family="'JetBrains Mono',ui-monospace,monospace" font-size="14" fill="#5F6A75">400</text><line x1="64" x2="980" y1="330" y2="330" stroke="#1C262F" stroke-width="1"/><line x1="113.0" x2="113.0" y1="330" y2="336" stroke="#1C262F" stroke-width="1"/><text x="113.0" y="354" text-anchor="middle" font-family="'JetBrains Mono',ui-monospace,monospace" font-size="14" fill="#5F6A75">&#8722;30</text><line x1="203.8" x2="203.8" y1="330" y2="336" stroke="#1C262F" stroke-width="1"/><text x="203.8" y="354" text-anchor="middle" font-family="'JetBrains Mono',ui-monospace,monospace" font-size="14" fill="#5F6A75">&#8722;20</text><line x1="294.5" x2="294.5" y1="330" y2="336" stroke="#1C262F" stroke-width="1"/><text x="294.5" y="354" text-anchor="middle" font-family="'JetBrains Mono',ui-monospace,monospace" font-size="14" fill="#5F6A75">&#8722;10</text><line x1="456.0" x2="456.0" y1="330" y2="336" stroke="#1C262F" stroke-width="1"/><text x="456.0" y="354" text-anchor="middle" font-family="'JetBrains Mono',ui-monospace,monospace" font-size="14" fill="#5F6A75">&#8722;4</text><line x1="565.1" x2="565.1" y1="330" y2="336" stroke="#1C262F" stroke-width="1"/><text x="565.1" y="354" text-anchor="middle" font-family="'JetBrains Mono',ui-monospace,monospace" font-size="14" fill="#5F6A75">&#8722;2</text><line x1="674.3" x2="674.3" y1="330" y2="336" stroke="#1C262F" stroke-width="1"/><text x="674.3" y="354" text-anchor="middle" font-family="'JetBrains Mono',ui-monospace,monospace" font-size="14" fill="#5F6A75">0</text><line x1="783.5" x2="783.5" y1="330" y2="336" stroke="#1C262F" stroke-width="1"/><text x="783.5" y="354" text-anchor="middle" font-family="'JetBrains Mono',ui-monospace,monospace" font-size="14" fill="#5F6A75">+2</text><line x1="892.7" x2="892.7" y1="330" y2="336" stroke="#1C262F" stroke-width="1"/><text x="892.7" y="354" text-anchor="middle" font-family="'JetBrains Mono',ui-monospace,monospace" font-size="14" fill="#5F6A75">+4</text><line x1="947.2" x2="947.2" y1="330" y2="336" stroke="#1C262F" stroke-width="1"/><rect x="331.8" y="321" width="14" height="18" fill="#F4F4EF"/><path d="M329.8 337 L335.8 323 M341.8 337 L347.8 323" stroke="#1C262F" stroke-width="1.5"/><text x="522" y="382" text-anchor="middle" font-family="'JetBrains Mono',ui-monospace,monospace" font-size="14" fill="#5F6A75">MM FROM CONTACT</text><text x="14" y="185" transform="rotate(-90 14 185)" text-anchor="middle" font-family="'JetBrains Mono',ui-monospace,monospace" font-size="14" fill="#5F6A75">FORCE, COUNTS</text><path class="trace" d="M64.0 330.0 L65.8 330.0 L67.6 330.0 L69.4 330.0 L71.3 330.0 L73.1 330.0 L74.9 330.0 L76.7 330.0 L78.5 330.0 L80.3 330.0 L82.1 330.0 L84.0 330.0 L85.8 330.0 L87.6 330.0 L89.4 330.0 L91.2 330.0 L93.0 330.0 L94.9 330.0 L96.7 330.0 L98.5 330.0 L100.3 330.0 L102.1 330.0 L103.9 330.0 L105.7 330.0 L107.6 330.0 L109.4 330.0 L111.2 330.0 L113.0 330.0 L114.8 330.0 L116.6 330.0 L118.4 330.0 L120.3 330.0 L122.1 330.0 L123.9 330.0 L125.7 330.0 L127.5 330.0 L129.3 330.0 L131.2 330.0 L133.0 330.0 L134.8 330.0 L136.6 330.0 L138.4 330.0 L140.2 330.0 L142.0 330.0 L143.9 330.0 L145.7 330.0 L147.5 330.0 L149.3 330.0 L151.1 330.0 L152.9 330.0 L154.7 330.0 L156.6 330.0 L158.4 330.0 L160.2 330.0 L162.0 330.0 L163.8 330.0 L165.6 330.0 L167.5 330.0 L169.3 330.0 L171.1 330.0 L172.9 330.0 L174.7 330.0 L176.5 330.0 L178.3 330.0 L180.2 330.0 L182.0 330.0 L183.8 330.0 L185.6 330.0 L187.4 330.0 L189.2 330.0 L191.0 330.0 L192.9 330.0 L194.7 330.0 L196.5 330.0 L198.3 330.0 L200.1 330.0 L201.9 330.0 L203.8 330.0 L205.6 330.0 L207.4 330.0 L209.2 330.0 L211.0 330.0 L212.8 330.0 L214.6 330.0 L216.5 330.0 L218.3 330.0 L220.1 330.0 L221.9 330.0 L223.7 330.0 L225.5 330.0 L227.3 330.0 L229.2 330.0 L231.0 330.0 L232.8 330.0 L234.6 330.0 L236.4 330.0 L238.2 330.0 L240.1 330.0 L241.9 330.0 L243.7 330.0 L245.5 330.0 L247.3 330.0 L249.1 330.0 L250.9 330.0 L252.8 330.0 L254.6 330.0 L256.4 330.0 L258.2 330.0 L260.0 330.0 L261.8 330.0 L263.6 330.0 L265.5 330.0 L267.3 330.0 L269.1 330.0 L270.9 330.0 L272.7 330.0 L274.5 330.0 L276.4 330.0 L278.2 330.0 L280.0 330.0 L281.8 330.0 L283.6 330.0 L285.4 330.0 L287.2 330.0 L289.1 330.0 L290.9 330.0 L292.7 330.0 L294.5 330.0 L296.3 330.0 L298.1 330.0 L299.9 330.0 L301.8 330.0 L303.6 330.0 L305.4 330.0 L307.2 330.0 L309.0 330.0 L310.8 330.0 L312.7 330.0 L314.5 330.0 L316.3 330.0 L318.1 330.0 L319.9 330.0 L321.7 330.0 L323.5 330.0 L325.4 330.0 L327.2 330.0 L329.0 330.0 L330.8 330.0 L357.7 330.0 L368.6 330.0 L379.6 330.0 L390.5 330.0 L401.4 330.0 L412.3 330.0 L423.2 330.0 L434.1 330.0 L445.1 330.0 L456.0 330.0 L466.9 330.0 L477.8 330.0 L488.7 330.0 L499.6 330.0 L510.6 330.0 L521.5 330.0 L532.4 330.0 L543.3 330.0 L554.2 330.0 L565.1 330.0 L576.1 330.0 L587.0 330.0 L597.9 330.0 L608.8 330.0 L619.7 330.0 L630.6 330.0 L641.6 330.0 L652.5 330.0 L663.4 330.0 L674.3 330.0 L685.2 254.6 L696.2 253.1 L707.1 236.5 L718.0 215.4 L728.9 206.0 L739.8 200.9 L750.7 173.4 L761.7 172.7 L772.6 158.9 L783.5 158.9 L794.4 147.3 L805.3 140.8 L816.2 140.0 L827.2 137.9 L838.1 137.1 L849.0 132.8 L859.9 132.8 L870.8 122.7 L881.7 111.1 L892.7 111.1 L903.6 105.2 L914.5 105.2 L925.4 103.8 L936.3 102.3 L947.2 103.1" fill="none" stroke="#1C262F" stroke-width="2" stroke-linejoin="miter"/><line x1="674.3" x2="674.3" y1="34" y2="330" stroke="#1C262F" stroke-width="1" stroke-dasharray="4 4"/><line x1="947.2" x2="947.2" y1="34" y2="330" stroke="#0045BB" stroke-width="1.5"/><line x1="674.3" x2="947.2" y1="44" y2="44" stroke="#0045BB" stroke-width="1.5" marker-start="url(#dimA)" marker-end="url(#dimA)"/><rect x="774.8" y="18" width="72" height="20" fill="#F4F4EF"/><text x="810.8" y="34" text-anchor="middle" font-family="'JetBrains Mono',ui-monospace,monospace" font-size="15" font-weight="700" fill="#0045BB">5.00 mm</text><rect x="940.2" y="96.1" width="14" height="14" fill="#0045BB"/><rect x="188.4" y="287.0" width="26" height="26" fill="#F4F4EF" stroke="#1C262F" stroke-width="1.5"/><text x="201.4" y="305.0" text-anchor="middle" font-family="'JetBrains Mono',ui-monospace,monospace" font-size="14" font-weight="700" fill="#1C262F">1</text><rect x="637.3" y="230.0" width="26" height="26" fill="#F4F4EF" stroke="#1C262F" stroke-width="1.5"/><text x="650.3" y="248.0" text-anchor="middle" font-family="'JetBrains Mono',ui-monospace,monospace" font-size="14" font-weight="700" fill="#1C262F">2</text><rect x="908.2" y="50.1" width="26" height="26" fill="#F4F4EF" stroke="#0045BB" stroke-width="1.5"/><text x="921.2" y="68.1" text-anchor="middle" font-family="'JetBrains Mono',ui-monospace,monospace" font-size="14" font-weight="700" fill="#0045BB">3</text></svg>
+        <!-- generated by make_site_figures.py (trace-mobile.svg) -->
+        <svg class="t-mob" role="img" aria-label="Force from a push into the skin on the real rig: zero through air, a jump at contact, and the stop 5.00 mm past contact, marked by a dimension line." xmlns="http://www.w3.org/2000/svg" viewBox="0 0 340 300" font-family="Figtree"><defs><marker id="dimB" viewBox="0 0 10 10" refX="5" refY="5" markerWidth="10" markerHeight="10" orient="auto-start-reverse"><path d="M5 0 L5 10 M0 5 L5 5" stroke="#0045BB" stroke-width="1.5" fill="none"/></marker></defs><line x1="40" x2="322" y1="222.0" y2="222.0" stroke="#CDD0CC" stroke-width="1"/><text x="30" y="227.0" text-anchor="end" font-family="'JetBrains Mono',ui-monospace,monospace" font-size="14" fill="#5F6A75">0</text><line x1="40" x2="322" y1="131.0" y2="131.0" stroke="#CDD0CC" stroke-width="1"/><text x="30" y="136.0" text-anchor="end" font-family="'JetBrains Mono',ui-monospace,monospace" font-size="14" fill="#5F6A75">200</text><line x1="40" x2="322" y1="40.0" y2="40.0" stroke="#CDD0CC" stroke-width="1"/><text x="30" y="45.0" text-anchor="end" font-family="'JetBrains Mono',ui-monospace,monospace" font-size="14" fill="#5F6A75">400</text><line x1="40" x2="322" y1="222" y2="222" stroke="#1C262F" stroke-width="1"/><line x1="51.0" x2="51.0" y1="222" y2="228" stroke="#1C262F" stroke-width="1"/><text x="51.0" y="246" text-anchor="middle" font-family="'JetBrains Mono',ui-monospace,monospace" font-size="14" fill="#5F6A75">&#8722;30</text><line x1="151.3" x2="151.3" y1="222" y2="228" stroke="#1C262F" stroke-width="1"/><text x="151.3" y="246" text-anchor="middle" font-family="'JetBrains Mono',ui-monospace,monospace" font-size="14" fill="#5F6A75">&#8722;4</text><line x1="222.4" x2="222.4" y1="222" y2="228" stroke="#1C262F" stroke-width="1"/><text x="222.4" y="246" text-anchor="middle" font-family="'JetBrains Mono',ui-monospace,monospace" font-size="14" fill="#5F6A75">0</text><line x1="311.3" x2="311.3" y1="222" y2="228" stroke="#1C262F" stroke-width="1"/><text x="311.3" y="246" text-anchor="middle" font-family="'JetBrains Mono',ui-monospace,monospace" font-size="14" fill="#5F6A75">+5</text><rect x="100.7" y="213" width="14" height="18" fill="#F4F4EF"/><path d="M98.7 229 L104.7 215 M110.7 229 L116.7 215" stroke="#1C262F" stroke-width="1.5"/><text x="181" y="274" text-anchor="middle" font-family="'JetBrains Mono',ui-monospace,monospace" font-size="14" fill="#5F6A75">MM FROM CONTACT</text><text x="40" y="14" font-family="'JetBrains Mono',ui-monospace,monospace" font-size="14" fill="#5F6A75">FORCE, COUNTS</text><path class="trace" d="M40.0 222.0 L40.4 222.0 L40.8 222.0 L41.2 222.0 L41.6 222.0 L42.0 222.0 L42.4 222.0 L42.8 222.0 L43.2 222.0 L43.7 222.0 L44.1 222.0 L44.5 222.0 L44.9 222.0 L45.3 222.0 L45.7 222.0 L46.1 222.0 L46.5 222.0 L46.9 222.0 L47.3 222.0 L47.7 222.0 L48.1 222.0 L48.5 222.0 L48.9 222.0 L49.3 222.0 L49.7 222.0 L50.1 222.0 L50.6 222.0 L51.0 222.0 L51.4 222.0 L51.8 222.0 L52.2 222.0 L52.6 222.0 L53.0 222.0 L53.4 222.0 L53.8 222.0 L54.2 222.0 L54.6 222.0 L55.0 222.0 L55.4 222.0 L55.8 222.0 L56.2 222.0 L56.6 222.0 L57.1 222.0 L57.5 222.0 L57.9 222.0 L58.3 222.0 L58.7 222.0 L59.1 222.0 L59.5 222.0 L59.9 222.0 L60.3 222.0 L60.7 222.0 L61.1 222.0 L61.5 222.0 L61.9 222.0 L62.3 222.0 L62.7 222.0 L63.1 222.0 L63.5 222.0 L64.0 222.0 L64.4 222.0 L64.8 222.0 L65.2 222.0 L65.6 222.0 L66.0 222.0 L66.4 222.0 L66.8 222.0 L67.2 222.0 L67.6 222.0 L68.0 222.0 L68.4 222.0 L68.8 222.0 L69.2 222.0 L69.6 222.0 L70.0 222.0 L70.4 222.0 L70.9 222.0 L71.3 222.0 L71.7 222.0 L72.1 222.0 L72.5 222.0 L72.9 222.0 L73.3 222.0 L73.7 222.0 L74.1 222.0 L74.5 222.0 L74.9 222.0 L75.3 222.0 L75.7 222.0 L76.1 222.0 L76.5 222.0 L76.9 222.0 L77.4 222.0 L77.8 222.0 L78.2 222.0 L78.6 222.0 L79.0 222.0 L79.4 222.0 L79.8 222.0 L80.2 222.0 L80.6 222.0 L81.0 222.0 L81.4 222.0 L81.8 222.0 L82.2 222.0 L82.6 222.0 L83.0 222.0 L83.4 222.0 L83.8 222.0 L84.3 222.0 L84.7 222.0 L85.1 222.0 L85.5 222.0 L85.9 222.0 L86.3 222.0 L86.7 222.0 L87.1 222.0 L87.5 222.0 L87.9 222.0 L88.3 222.0 L88.7 222.0 L89.1 222.0 L89.5 222.0 L89.9 222.0 L90.3 222.0 L90.7 222.0 L91.2 222.0 L91.6 222.0 L92.0 222.0 L92.4 222.0 L92.8 222.0 L93.2 222.0 L93.6 222.0 L94.0 222.0 L94.4 222.0 L94.8 222.0 L95.2 222.0 L95.6 222.0 L96.0 222.0 L96.4 222.0 L96.8 222.0 L97.2 222.0 L97.7 222.0 L98.1 222.0 L98.5 222.0 L98.9 222.0 L99.3 222.0 L99.7 222.0 L119.2 222.0 L122.8 222.0 L126.4 222.0 L129.9 222.0 L133.5 222.0 L137.0 222.0 L140.6 222.0 L144.1 222.0 L147.7 222.0 L151.3 222.0 L154.8 222.0 L158.4 222.0 L161.9 222.0 L165.5 222.0 L169.0 222.0 L172.6 222.0 L176.2 222.0 L179.7 222.0 L183.3 222.0 L186.8 222.0 L190.4 222.0 L193.9 222.0 L197.5 222.0 L201.1 222.0 L204.6 222.0 L208.2 222.0 L211.7 222.0 L215.3 222.0 L218.8 222.0 L222.4 222.0 L226.0 174.7 L229.5 173.8 L233.1 163.3 L236.6 150.1 L240.2 144.2 L243.7 141.0 L247.3 123.7 L250.9 123.3 L254.4 114.6 L258.0 114.6 L261.5 107.3 L265.1 103.2 L268.6 102.8 L272.2 101.4 L275.8 101.0 L279.3 98.2 L282.9 98.2 L286.4 91.9 L290.0 84.6 L293.5 84.6 L297.1 80.9 L300.7 80.9 L304.2 80.0 L307.8 79.1 L311.3 79.6" fill="none" stroke="#1C262F" stroke-width="2" stroke-linejoin="miter"/><line x1="222.4" x2="222.4" y1="34" y2="222" stroke="#1C262F" stroke-width="1" stroke-dasharray="4 4"/><line x1="311.3" x2="311.3" y1="34" y2="222" stroke="#0045BB" stroke-width="1.5"/><line x1="222.4" x2="311.3" y1="44" y2="44" stroke="#0045BB" stroke-width="1.5" marker-start="url(#dimB)" marker-end="url(#dimB)"/><rect x="230.9" y="18" width="72" height="20" fill="#F4F4EF"/><text x="266.9" y="34" text-anchor="middle" font-family="'JetBrains Mono',ui-monospace,monospace" font-size="15" font-weight="700" fill="#0045BB">5.00 mm</text><rect x="304.3" y="72.6" width="14" height="14" fill="#0045BB"/><rect x="60.8" y="179.0" width="26" height="26" fill="#F4F4EF" stroke="#1C262F" stroke-width="1.5"/><text x="73.8" y="197.0" text-anchor="middle" font-family="'JetBrains Mono',ui-monospace,monospace" font-size="14" font-weight="700" fill="#1C262F">1</text><rect x="185.4" y="154.4" width="26" height="26" fill="#F4F4EF" stroke="#1C262F" stroke-width="1.5"/><text x="198.4" y="172.4" text-anchor="middle" font-family="'JetBrains Mono',ui-monospace,monospace" font-size="14" font-weight="700" fill="#1C262F">2</text><rect x="274.3" y="112.6" width="26" height="26" fill="#F4F4EF" stroke="#0045BB" stroke-width="1.5"/><text x="287.3" y="130.6" text-anchor="middle" font-family="'JetBrains Mono',ui-monospace,monospace" font-size="14" font-weight="700" fill="#0045BB">3</text></svg>
       </div>
-      <div class="card step">
-        <span class="no">2</span>
-        <span class="tile t-green"><svg class="i" viewBox="0 0 24 24"><path d="M3 17L17 3l4 4L7 21zM7 13l2 2M10 10l2 2M13 7l2 2"/></svg></span>
-        <h3>Measure depth from contact</h3>
-        <p>The guard counts every millimetre from where it felt the skin, so the stop lands at the same depth however the skin sits.</p>
-      </div>
-      <div class="card step">
-        <span class="no">3</span>
-        <span class="tile t-red"><svg class="i" viewBox="0 0 24 24"><path d="M7.9 2h8.2L22 7.9v8.2L16.1 22H7.9L2 16.1V7.9z"/><path d="M8 12h8"/></svg></span>
-        <h3>Stop on whichever comes first</h3>
-        <ul class="rules">
-          <li>the target depth, 5.00 mm past contact: the normal end of a run</li>
-          <li>an obstruction: the force climbing over 300 counts per mm, as when a needle meets bone</li>
-          <li>the force ceiling, 600 counts</li>
-          <li>the signal lost for over 100 ms, from 2 mm past contact</li>
-          <li>no skin within reach: no contact by 57 mm of travel</li>
-        </ul>
-      </div>
-      <div class="card step">
-        <span class="no">4</span>
-        <span class="tile t-violet"><svg class="i" viewBox="0 0 24 24"><rect x="5" y="5" width="14" height="14" rx="2"/><path d="M9 1v4M15 1v4M9 19v4M15 19v4M1 9h4M1 15h4M19 9h4M19 15h4"/></svg></span>
-        <h3>Let the AI set the speed, and only ask</h3>
-        <p>A small neural network on QNX reads the force curve and proposes a speed: fast through air, slower once touching, slower still near the target or when it predicts the force there will near the ceiling. It runs at low priority, and the kernel refuses it the needle.</p>
-      </div>
-    </div>
+    </figure>
+
+    <ol class="steps">
+      <li class="step">
+        <div class="step-head"><span class="label" style="grid-column:1/-1"><span class="no">Step 01</span></span><svg class="ic" aria-hidden="true"><use href="#i-touch"/></svg><h3>Find the skin by touch</h3></div>
+        <div class="step-body"><p>A force sensor under the skin reads zero while the needle moves through air and jumps the moment the tip touches. That moment is contact.</p></div>
+      </li>
+      <li class="step">
+        <div class="step-head"><span class="label" style="grid-column:1/-1"><span class="no">Step 02</span></span><svg class="ic" aria-hidden="true"><use href="#i-depth"/></svg><h3>Measure depth from contact</h3></div>
+        <div class="step-body"><p>The guard counts every millimetre from where it felt the skin, so the stop lands at the same depth however the skin sits.</p></div>
+      </li>
+      <li class="step">
+        <div class="step-head"><span class="label" style="grid-column:1/-1"><span class="no">Step 03</span></span><svg class="ic" aria-hidden="true"><use href="#i-stop"/></svg><h3>Stop on whichever comes first</h3></div>
+        <div class="step-body">
+          <ul class="rules">
+            <li><span class="k">the target depth</span><span class="v">5.00 mm past contact: the normal end of a run</span></li>
+            <li><span class="k">an obstruction</span><span class="v">the force climbing over 300 counts per mm, as when a needle meets bone</span></li>
+            <li><span class="k">the force ceiling</span><span class="v">600 counts</span></li>
+            <li><span class="k">the signal lost</span><span class="v">for over 100 ms, from 2 mm past contact</span></li>
+            <li><span class="k">no skin within reach</span><span class="v">no contact by 57 mm of travel</span></li>
+          </ul>
+        </div>
+      </li>
+      <li class="step">
+        <div class="step-head"><span class="label" style="grid-column:1/-1"><span class="no">Step 04</span></span><svg class="ic" aria-hidden="true"><use href="#i-chip"/></svg><h3>Let the AI set the speed, and only ask</h3></div>
+        <div class="step-body"><p>A small neural network on QNX reads the force curve and proposes a speed: fast through air, slower once touching, slower still near the target or when it predicts the force there will near the ceiling. It runs at low priority, and the kernel refuses it the needle.</p></div>
+      </li>
+    </ol>
   </div>
 </section>
 
-<section class="block" id="where">
+<section class="block dark" id="where">
   <div class="wrap">
-    <div class="head">
-      <span class="tile t-violet"><svg class="i" viewBox="0 0 24 24"><path d="M12 3l9 5-9 5-9-5 9-5zM3 13l9 5 9-5"/></svg></span>
+    <header class="sec-head">
+      <p class="sec-no label"><span class="no">03</span>Architecture</p>
       <div>
         <h2>What runs where</h2>
-        <p>Three pieces, one rule: the decisions are made on QNX, and each layer below can still stop the needle on its own.</p>
+        <p class="intro">Three pieces, one rule: the decisions are made on QNX, and each layer below can still stop the needle on its own.</p>
       </div>
-    </div>
-    <div class="cols-3">
-      <div class="card place blue">
+    </header>
+    <div class="places">
+      <div class="place">
+        <p class="role label"><svg class="ic" aria-hidden="true"><use href="#i-shield"/></svg>decides every stop</p>
         <h3>QNX 8.0, in QEMU on a laptop</h3>
-        <span class="role">decides every stop</span>
         <ul>
           <li>The <b>guard</b> wakes on a timer pulse every millisecond at FIFO priority 63, runs the stop rules on every force sample and is the only writer to <code>/dev/needle</code>.</li>
           <li><code>/dev/force</code> and <code>/dev/needle</code> are resource managers. If the guard dies, <code>rm_needle</code> stops and latches the needle.</li>
@@ -400,18 +597,18 @@ footer .disclaimer { font-size: 17px; font-weight: 800; color: var(--ink); margi
           <li><b>SLM</b> starts all four programs and restarts any that die; <b>secpol</b> gives each its own security type; <b>tracelogger</b> records it all.</li>
         </ul>
       </div>
-      <div class="card place teal">
+      <div class="place">
+        <p class="role label"><svg class="ic" aria-hidden="true"><use href="#i-swap"/></svg>carries messages, decides nothing</p>
         <h3>The bridge, on the laptop</h3>
-        <span class="role">carries messages, decides nothing</span>
         <ul>
           <li>A small Python program passes lines between the controller board's USB port and QNX, unchanged.</li>
           <li>Every line ends in a Fletcher-16 check, and <code>rm_needle</code> restates its command every 20 ms, so a garbled line is dropped and the next one arrives.</li>
           <li>Freeze it or kill it, and the controller board halts the needle by itself.</li>
         </ul>
       </div>
-      <div class="card place amber">
+      <div class="place">
+        <p class="role label"><svg class="ic" aria-hidden="true"><use href="#i-board"/></svg>drives the servo, with its own cut-out</p>
         <h3>The controller board</h3>
-        <span class="role">drives the servo, with its own cut-out</span>
         <ul>
           <li>An Arduino Uno R3 samples the force sensor every millisecond and drives the MG90S servo that moves the needle.</li>
           <li>Its LCD and RGB LED show every stop and who made it; its stop button halts the needle.</li>
@@ -419,112 +616,136 @@ footer .disclaimer { font-size: 17px; font-weight: 800; color: var(--ink); margi
         </ul>
       </div>
     </div>
-    <figure class="card fig wide gap">
-      <a class="zoom" href="/img/architecture.webp" aria-label="Open the full-size image"><img src="/img/architecture.webp" width="1800" height="1080" loading="lazy" alt="Architecture: the rig controller with its own cut-out, the laptop's bridge, and inside QEMU on the laptop QNX 8.0 with /dev/force, the guard, /dev/needle and the AI planner, kept off /dev/needle by the kernel, with SLM, secpol and tracelogger."></a>
+    <figure class="arch">
+      <div class="fig-head label"><span><span class="no">Fig. 8</span>Architecture</span><span>Read it from the rig up</span></div>
+      <a class="zoom" href="/img/architecture-v2.webp" aria-label="Open the full-size image"><img src="/img/architecture-v2.webp" width="1800" height="1080" loading="lazy" alt="Architecture: the rig controller with its own cut-out, the laptop's bridge, and inside QEMU on the laptop QNX 8.0 with /dev/force, the guard, /dev/needle and the AI planner, kept off /dev/needle by the kernel, with SLM, secpol and tracelogger."></a>
       <figcaption>Read it from the rig up: each force sample travels over USB through the bridge to <code>/dev/force</code>; the guard applies the stop rules and writes to <code>/dev/needle</code>; the planner proposes a speed by <code>MsgSend</code> and the guard caps it.</figcaption>
     </figure>
-    <div class="callout gap">
-      <span class="tile t-blue"><svg class="i" viewBox="0 0 24 24"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg></span>
-      QNX owns every stop; the AI only asks.
-    </div>
+    <p class="statement"><svg class="ic" aria-hidden="true"><use href="#i-shield"/></svg><span>QNX owns every stop; the AI only asks.</span></p>
   </div>
 </section>
 
 <section class="block" id="desk">
   <div class="wrap">
-    <div class="head">
-      <span class="tile t-amber"><svg class="i" viewBox="0 0 24 24"><path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z"/><circle cx="12" cy="13" r="4"/></svg></span>
+    <header class="sec-head">
+      <p class="sec-no label"><span class="no">04</span>Hardware</p>
       <div>
         <h2>On the desk</h2>
-        <p>A needle insertion test rig: a lab stand, a servo-driven syringe arm with a 23G needle, and 3 mm silicone skin in a 10 cm embroidery hoop, one of its three feet on a force sensor.</p>
+        <p class="intro">A needle insertion test rig: a lab stand, a servo-driven syringe arm with a 23G needle, and 3 mm silicone skin in a 10 cm embroidery hoop, one of its three feet on a force sensor.</p>
       </div>
-    </div>
+    </header>
     <div class="photos">
-      <figure class="photo"><img src="/img/rig-whole.webp" width="1100" height="1084" loading="lazy" alt="The whole rig with the needle raised: lab stand, servo arm and the silicone skin in its hoop."><figcaption>The whole rig, needle raised.</figcaption></figure>
-      <figure class="photo"><img src="/img/rig-arm-close.webp" width="1400" height="1050" loading="lazy" alt="Close-up of the servo, the syringe-barrel arm and the needle above the skin."><figcaption>Servo, arm and needle; the force sensor sits under the near foot of the hoop.</figcaption></figure>
-      <figure class="photo"><img src="/img/guard-killed.webp" width="1200" height="923" loading="lazy" alt="The needle held in the skin after the guard was killed."><figcaption>Guard killed after contact: the needle holds where it stopped.</figcaption></figure>
-      <figure class="photo"><img src="/img/lcd-stopped.webp" width="1400" height="933" loading="lazy" alt="The controller board's LCD reading STOPPED BY QNX."><figcaption>The controller board's LCD names who stopped the needle.</figcaption></figure>
+      <figure class="photo"><img src="/img/rig-whole.webp" width="1100" height="1084" loading="lazy" alt="The whole rig with the needle raised: lab stand, servo arm and the silicone skin in its hoop."><figcaption><span class="label"><span class="no">Fig. 9</span></span>The whole rig, needle raised.</figcaption></figure>
+      <figure class="photo"><img src="/img/rig-arm-close.webp" width="1400" height="1050" loading="lazy" alt="Close-up of the servo, the syringe-barrel arm and the needle above the skin."><figcaption><span class="label"><span class="no">Fig. 10</span></span>Servo, arm and needle; the force sensor sits under the near foot of the hoop.</figcaption></figure>
+      <figure class="photo"><img src="/img/guard-killed.webp" width="1200" height="923" loading="lazy" alt="The needle held in the skin after the guard was killed."><figcaption><span class="label"><span class="no">Fig. 11</span></span>Guard killed after contact: the needle holds where it stopped.</figcaption></figure>
+      <figure class="photo"><img src="/img/lcd-stopped.webp" width="1400" height="933" loading="lazy" alt="The controller board's LCD reading STOPPED BY QNX."><figcaption><span class="label"><span class="no">Fig. 12</span></span>The controller board's LCD names who stopped the needle.</figcaption></figure>
     </div>
   </div>
 </section>
 
 <section class="block" id="try">
   <div class="wrap">
-    <div class="head">
-      <span class="tile t-teal"><svg class="i" viewBox="0 0 24 24"><path d="M6 4l14 8-14 8z"/></svg></span>
+    <header class="sec-head">
+      <p class="sec-no label"><span class="no">05</span>Links</p>
       <div>
         <h2>Try it</h2>
-        <p>Watch it run, push the simulated rig yourself, or build it from the code.</p>
+        <p class="intro">Watch it run, push the simulated rig yourself, or build it from the code.</p>
       </div>
-    </div>
-    <div class="cols-3" id="tryCards">
-      <a class="card try" id="filmCard" href="#" hidden target="_blank" rel="noopener">
-        <span class="tile t-red"><svg class="i" viewBox="0 0 24 24"><rect x="2" y="5" width="20" height="14" rx="3"/><path d="M10 9l5 3-5 3z"/></svg></span>
-        <h3>Watch the film</h3>
-        <p>The real rig, the counted runs and the fault tests, with QNX deciding every stop.</p>
-        <span class="go">Open the film <svg class="i" viewBox="0 0 24 24"><path d="M5 12h14M13 6l6 6-6 6"/></svg></span>
+    </header>
+    <div class="trylist" id="tryCards">
+      <a class="tryrow" id="filmCard" href="#" hidden target="_blank" rel="noopener">
+        <span class="tr-ic"><svg class="ic" aria-hidden="true"><use href="#i-play"/></svg></span>
+        <span><h3>Watch the film</h3><p>The real rig, the counted runs and the fault tests, with QNX deciding every stop.</p></span>
+        <span class="go">Open the film <svg class="ic" aria-hidden="true"><use href="#i-arrow"/></svg></span>
       </a>
-      <a class="card try" href="/simulator/">
-        <span class="tile t-blue"><svg class="i" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="13" rx="2"/><path d="M8 21h8M12 17v4M7 12l3-3 3 3 4-4"/></svg></span>
-        <h3>Try the simulator</h3>
-        <p>The rig's physics and a JavaScript stand-in for the guard, with the guard's thresholds, in your browser. Unplug the sensor, add a hard layer, silence the guard. No QNX runs on that page.</p>
-        <span class="go">Open the simulator <svg class="i" viewBox="0 0 24 24"><path d="M5 12h14M13 6l6 6-6 6"/></svg></span>
+      <a class="tryrow" href="/simulator/">
+        <span class="tr-ic"><svg class="ic" aria-hidden="true"><use href="#i-sim"/></svg></span>
+        <span><h3>Try the simulator</h3><p>The rig's physics and a JavaScript stand-in for the guard, with the guard's thresholds, in your browser. Unplug the sensor, add a hard layer, silence the guard. No QNX runs on that page.</p></span>
+        <span class="go">Open the simulator <svg class="ic" aria-hidden="true"><use href="#i-arrow"/></svg></span>
       </a>
-      <a class="card try" href="/codelab/">
-        <span class="tile t-amber"><svg class="i" viewBox="0 0 24 24"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20V3H6.5A2.5 2.5 0 0 0 4 5.5v14zM20 17v4H6.5A2.5 2.5 0 0 1 4 18.5"/><path d="M9 7h7M9 11h5"/></svg></span>
-        <h3>Codelab companion</h3>
-        <p>The page to keep open beside the codelab: each step, and which layer stops the needle.</p>
-        <span class="go">Open the companion <svg class="i" viewBox="0 0 24 24"><path d="M5 12h14M13 6l6 6-6 6"/></svg></span>
+      <a class="tryrow" href="/codelab/">
+        <span class="tr-ic"><svg class="ic" aria-hidden="true"><use href="#i-doc"/></svg></span>
+        <span><h3>Codelab companion</h3><p>The page to keep open beside the codelab: each step, and which layer stops the needle.</p></span>
+        <span class="go">Open the companion <svg class="ic" aria-hidden="true"><use href="#i-arrow"/></svg></span>
       </a>
-      <a class="card try" href="https://github.com/faith-ogun/Puncture">
-        <span class="tile t-violet"><svg class="i" viewBox="0 0 24 24"><path d="M16 18l6-6-6-6M8 6l-6 6 6 6"/></svg></span>
-        <h3>Code on GitHub</h3>
-        <p>The QNX programs, the security policy and SLM configuration, the controller board's sketch, the bridge and the scripts. MIT licence for Puncture's own code.</p>
-        <span class="go">Open the repository <svg class="i" viewBox="0 0 24 24"><path d="M5 12h14M13 6l6 6-6 6"/></svg></span>
+      <a class="tryrow" href="https://github.com/faith-ogun/Puncture">
+        <span class="tr-ic"><svg class="ic" aria-hidden="true"><use href="#i-code"/></svg></span>
+        <span><h3>Code on GitHub</h3><p>The QNX programs, the security policy and SLM configuration, the controller board's sketch, the bridge and the scripts. MIT licence for Puncture's own code.</p></span>
+        <span class="go">Open the repository <svg class="ic" aria-hidden="true"><use href="#i-arrow"/></svg></span>
       </a>
     </div>
   </div>
 </section>
 
-<section class="block scope" id="scope">
+<section class="block" id="scope">
   <div class="wrap">
-    <div class="head">
-      <span class="tile t-slate"><svg class="i" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 8v5M12 16.5v.5"/></svg></span>
-      <div>
-        <h2>What this is not</h2>
-      </div>
-    </div>
-    <div class="cols-4">
-      <div class="card"><h3>A medical device</h3><p>Demonstration model, not for clinical use: a tabletop rig with a hobby servo and silicone practice skin. It does not show that force identifies tissue layers in living people.</p></div>
-      <div class="card"><h3>A benchmark of QNX</h3><p>QEMU runs the aarch64 image in software emulation, so its timing describes the laptop. The results are counts and depths, with no comparison with another operating system.</p></div>
-      <div class="card"><h3>The hard-object stop on the real rig</h3><p>It is shown on the simulated rig through QNX: 5 of 5 hard-layer runs stopped on obstruction, 0.22 mm into the layer. On the real rig a badge under the skin rode down with the skin; an anchored "bone" is the next build.</p></div>
-      <div class="card"><h3>A large model</h3><p>The AI is a network of 193 numbers run inside QNX, with no cloud and no paid model, trained on the laptop from 60 simulated runs fitted to the real rig's force pushes, and checked against pushes recorded on the real rig.</p></div>
+    <header class="sec-head">
+      <p class="sec-no label"><span class="no">06</span>Scope</p>
+      <div><h2>What this is not</h2></div>
+    </header>
+    <div class="nots">
+      <div class="not"><svg class="ic" aria-hidden="true"><use href="#i-not"/></svg><h3>A medical device</h3><p>Demonstration model, not for clinical use: a tabletop rig with a hobby servo and silicone practice skin. It does not show that force identifies tissue layers in living people.</p></div>
+      <div class="not"><svg class="ic" aria-hidden="true"><use href="#i-not"/></svg><h3>A benchmark of QNX</h3><p>QEMU runs the aarch64 image in software emulation, so its timing describes the laptop. The results are counts and depths, with no comparison with another operating system.</p></div>
+      <div class="not"><svg class="ic" aria-hidden="true"><use href="#i-not"/></svg><h3>The hard-object stop on the real rig</h3><p>It is shown on the simulated rig through QNX: 5 of 5 hard-layer runs stopped on obstruction, 0.22 mm into the layer. On the real rig a badge under the skin rode down with the skin; an anchored "bone" is the next build.</p></div>
+      <div class="not"><svg class="ic" aria-hidden="true"><use href="#i-not"/></svg><h3>A large model</h3><p>The AI is a network of 193 numbers run inside QNX, with no cloud and no paid model, trained on the laptop from 60 simulated runs fitted to the real rig's force pushes, and checked against pushes recorded on the real rig.</p></div>
     </div>
   </div>
 </section>
 </main>
 
-<footer>
+<footer class="foot">
   <div class="wrap">
-    <img src="/assets/puncture-mark.png" alt="" width="54" height="54">
-    <div>
-      <p class="disclaimer">Demonstration model, not for clinical use.</p>
-      <p><strong>QNX owns every stop.</strong> Puncture's own code is under the MIT licence. QNX software (the SDP, its binaries and system images) is licensed by BlackBerry QNX under its own terms and is not included.</p>
-      <p>Faith Ogundimu · QNX Global Hackathon, Robotics &amp; Medical · December 2026 · <a href="https://github.com/faith-ogun/Puncture">github.com/faith-ogun/Puncture</a></p>
+    <div class="traceband" aria-hidden="true" style="--contact: 81.06%; --stop: 93.06%; --sy: 26.5%">
+      <svg viewBox="0 0 1440 96" preserveAspectRatio="none" focusable="false"><path d="M0.0 88.0 L8.1 88.0 L16.3 88.0 L24.4 88.0 L32.5 88.0 L40.7 88.0 L48.8 88.0 L56.9 88.0 L65.1 88.0 L73.2 88.0 L81.4 88.0 L89.5 88.0 L97.6 88.0 L105.8 88.0 L113.9 88.0 L122.0 88.0 L130.2 88.0 L138.3 88.0 L146.4 88.0 L154.6 88.0 L162.7 88.0 L170.8 88.0 L179.0 88.0 L187.1 88.0 L195.3 88.0 L203.4 88.0 L211.5 88.0 L219.7 88.0 L227.8 88.0 L235.9 88.0 L244.1 88.0 L252.2 88.0 L260.3 88.0 L268.5 88.0 L276.6 88.0 L284.7 88.0 L292.9 88.0 L301.0 88.0 L309.2 88.0 L317.3 88.0 L325.4 88.0 L333.6 88.0 L341.7 88.0 L349.8 88.0 L358.0 88.0 L366.1 88.0 L374.2 88.0 L382.4 88.0 L390.5 88.0 L398.6 88.0 L406.8 88.0 L414.9 88.0 L423.1 88.0 L431.2 88.0 L439.3 88.0 L447.5 88.0 L455.6 88.0 L463.7 88.0 L471.9 88.0 L480.0 88.0 L488.1 88.0 L496.3 88.0 L504.4 88.0 L512.5 88.0 L520.7 88.0 L528.8 88.0 L536.9 88.0 L545.1 88.0 L553.2 88.0 L561.4 88.0 L569.5 88.0 L577.6 88.0 L585.8 88.0 L593.9 88.0 L602.0 88.0 L610.2 88.0 L618.3 88.0 L626.4 88.0 L634.6 88.0 L642.7 88.0 L650.8 88.0 L659.0 88.0 L667.1 88.0 L675.3 88.0 L683.4 88.0 L691.5 88.0 L699.7 88.0 L707.8 88.0 L715.9 88.0 L724.1 88.0 L732.2 88.0 L740.3 88.0 L748.5 88.0 L756.6 88.0 L764.7 88.0 L772.9 88.0 L781.0 88.0 L789.2 88.0 L797.3 88.0 L805.4 88.0 L813.6 88.0 L821.7 88.0 L829.8 88.0 L838.0 88.0 L846.1 88.0 L854.2 88.0 L862.4 88.0 L870.5 88.0 L878.6 88.0 L886.8 88.0 L894.9 88.0 L903.1 88.0 L911.2 88.0 L919.3 88.0 L927.5 88.0 L935.6 88.0 L943.7 88.0 L951.9 88.0 L960.0 88.0 L968.6 88.0 L977.3 88.0 L985.9 88.0 L994.5 88.0 L1003.2 88.0 L1011.8 88.0 L1020.5 88.0 L1029.1 88.0 L1037.7 88.0 L1046.4 88.0 L1055.0 88.0 L1063.6 88.0 L1072.3 88.0 L1080.9 88.0 L1089.5 88.0 L1098.2 88.0 L1106.8 88.0 L1115.5 88.0 L1124.1 88.0 L1132.7 88.0 L1141.4 88.0 L1150.0 88.0 L1158.6 88.0 L1167.3 88.0 L1175.9 66.6 L1184.5 66.8 L1193.2 57.2 L1201.8 53.8 L1210.5 51.6 L1219.1 44.8 L1227.7 40.8 L1236.4 40.8 L1245.0 37.2 L1253.6 35.8 L1262.3 35.4 L1270.9 34.8 L1279.5 33.6 L1288.2 33.4 L1296.8 28.6 L1305.5 27.6 L1314.1 26.0 L1322.7 25.8 L1331.4 25.2 L1340.0 25.4"/></svg>
+      <span class="stopmark"></span>
+    </div>
+    <div class="foot-grid">
+      <div><img src="/assets/puncture-logo-dark.png" alt="Puncture" width="1129" height="332" loading="lazy"></div>
+      <div>
+        <p class="disclaimer">Demonstration model, not for clinical use.</p>
+        <p><strong>QNX owns every stop.</strong> Puncture's own code is under the MIT licence. QNX software (the SDP, its binaries and system images) is licensed by BlackBerry QNX under its own terms and is not included.</p>
+        <p>Faith Ogundimu · QNX Global Hackathon, Robotics &amp; Medical · December 2026 · <a href="https://github.com/faith-ogun/Puncture">github.com/faith-ogun/Puncture</a></p>
+      </div>
     </div>
   </div>
 </footer>
 
 <script>
-// Faith's YouTube link for the film. Leave it empty and the "Watch the film" buttons stay hidden.
-const FILM_URL = "";
+// Faith's YouTube link for the film. Leave it empty and the "Watch the film" buttons and the film section stay hidden.
+const FILM_URL = "https://youtu.be/M592nwESWxA";
 if (FILM_URL) {
   for (const id of ["filmBtn", "filmCard"]) {
     const el = document.getElementById(id);
     el.href = FILM_URL;
     el.hidden = false;
   }
-  document.getElementById("tryCards").className = "cols-4";   // four cards with the film's
+  document.getElementById("tryCards").classList.add("with-film");
+  // The film on this page: a still of the rig until the visitor presses play, then a youtube-nocookie.com player.
+  // Nothing is requested from YouTube before that press.
+  const m = FILM_URL.match(/(?:youtu\.be\/|[?&]v=|\/embed\/|\/shorts\/)([A-Za-z0-9_-]{11})/);
+  if (m) {
+    const film = document.getElementById("film");
+    const play = film.querySelector(".film-play");
+    film.hidden = false;
+    document.getElementById("filmLink").href = FILM_URL;
+    const start = function () {
+      const frame = document.createElement("iframe");
+      frame.src = "https://www.youtube-nocookie.com/embed/" + m[1] + "?autoplay=1&rel=0";
+      frame.title = "Puncture: the film";
+      frame.allow = "autoplay; encrypted-media; picture-in-picture; fullscreen";
+      frame.allowFullscreen = true;
+      frame.referrerPolicy = "strict-origin-when-cross-origin";
+      play.replaceWith(frame);
+      frame.focus();
+    };
+    play.addEventListener("click", start, { once: true });
+    // The hero's "Watch the film" goes to the film on this page and starts it.
+    const heroBtn = document.getElementById("filmBtn");
+    heroBtn.href = "#film";
+    heroBtn.removeAttribute("target");
+    heroBtn.removeAttribute("rel");
+    heroBtn.addEventListener("click", function () { if (play.isConnected) start(); });
+  }
 }
 </script>
 
@@ -535,12 +756,12 @@ if (FILM_URL) {
 </dialog>
 <style>
 #lightbox { border: 0; padding: 0; background: transparent; max-width: 96vw; max-height: 94vh; overflow: visible; }
-#lightbox::backdrop { background: rgba(10, 20, 45, 0.82); }
-#lightbox img { display: block; max-width: 96vw; max-height: 86vh; width: auto; height: auto; border-radius: 14px; background: #fff; box-shadow: 0 20px 60px rgba(0,0,0,0.35); }
-#lightbox .lb-close { position: absolute; top: -18px; right: -18px; width: 44px; height: 44px; border-radius: 50%; border: 0; background: #fff; color: #0B1B3F; font: 700 28px/44px Figtree, system-ui, sans-serif; cursor: pointer; box-shadow: 0 4px 16px rgba(0,0,0,0.3); }
-#lightbox .lb-close:hover, #lightbox .lb-close:focus-visible { background: #0045BB; color: #fff; outline: none; }
-#lightbox .lb-hint { margin: 10px 0 0; text-align: center; color: #E6ECF8; font-size: 15px; }
-@media (max-width: 600px) { #lightbox .lb-close { top: -52px; right: 0; } }
+#lightbox::backdrop { background: rgba(20, 27, 34, 0.9); }
+#lightbox img { display: block; max-width: 96vw; max-height: 86vh; width: auto; height: auto; background: #F4F4EF; border: 1px solid #34404C; }
+#lightbox .lb-close { position: absolute; top: -22px; right: -22px; width: 44px; height: 44px; border: 1.5px solid #F4F4EF; background: #141B22; color: #F4F4EF; font: 500 26px/40px "JetBrains Mono", ui-monospace, monospace; cursor: pointer; }
+#lightbox .lb-close:hover, #lightbox .lb-close:focus-visible { background: #0045BB; border-color: #0045BB; color: #fff; outline: none; }
+#lightbox .lb-hint { margin: 12px 0 0; text-align: center; color: #C9D1D9; font: 500 15px/1.4 "JetBrains Mono", ui-monospace, monospace; }
+@media (max-width: 600px) { #lightbox .lb-close { top: -54px; right: 0; } }
 </style>
 <script>
 (function () {
